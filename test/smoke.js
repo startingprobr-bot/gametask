@@ -228,7 +228,13 @@ const step = (m) => console.log('✔', m);
     await tdb2.query('UPDATE task_runs SET started_at=DATE_SUB(started_at, INTERVAL 2100 SECOND) WHERE task_id=?', [ler]);
     lt = await lerT(); assert.equal(lt.timer.ended, true); assert.equal(lt.status, 'pending'); assert.equal(lt.timer.left, 0);
     assert.equal((await api('POST', ttUrl, { action: 'start' })).status, 400); // já feita
-    await ok('DELETE', `/api/kids/${eva}/complete/${ler}`); // desfazer: cronômetro volta do zero
+    const undoUrl = `/api/kids/${eva}/complete/${ler}`;
+    const noPin = await api('DELETE', undoUrl); assert.equal(noPin.status, 403); assert.equal(noPin.data.code, 'parents'); // sem PIN: só os pais
+    await tdb2.query('UPDATE kids SET pin_hash=? WHERE id=?', [require('bcryptjs').hashSync('4321', 4), eva]);
+    assert.equal((await api('DELETE', undoUrl, { pin: '0000' })).status, 403); // PIN errado não desfaz
+    assert.equal((await lerT()).status, 'pending');
+    await ok('DELETE', undoUrl, { pin: '4321' }); // desfazer com o PIN: cronômetro volta do zero
+    await tdb2.query('UPDATE kids SET pin_hash=NULL WHERE id=?', [eva]);
     lt = await lerT(); assert.equal(lt.status, 'todo'); assert.equal(lt.timer.left, 45);
     await tdb2.end();
     await ok('DELETE', `/api/admin/tasks/${ler}`);

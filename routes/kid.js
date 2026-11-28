@@ -420,6 +420,12 @@ router.post('/kids/:id/fix/:sid/spin', async (req, res) => {
 // Desfazer enquanto ainda pendente
 router.delete('/kids/:id/complete/:taskId', async (req, res) => {
   const kid = await ownKid(req, res); if (!kid) return;
+  // missão de tempo: só desfaz com o PIN da criança (senão um irmão apaga o tempo feito); sem PIN, só os pais, no painel
+  const [[tk]] = await pool.query('SELECT minutes FROM tasks WHERE id=? AND family_id=?', [req.params.taskId, req.fid]);
+  if (+tk?.minutes > 0 && !kid.adult) {
+    if (!kid.has_pin) return res.status(403).json({ error: 'Essa missão de tempo só os pais desfazem, na área dos pais.', code: 'parents' });
+    if (!await kidPinOk(req, res, kid)) return;
+  }
   await pool.query(`DELETE FROM completions WHERE kid_id=? AND task_id=? AND day=? AND (status='pending' OR ?) AND family_id=?`,
     [kid.id, req.params.taskId, today(), kid.adult ? 1 : 0, req.fid]);
   const [[left]] = await pool.query('SELECT COUNT(*) n FROM completions WHERE kid_id=? AND task_id=? AND day=?', [kid.id, req.params.taskId, today()]);

@@ -1351,7 +1351,7 @@ async function viewKid(id) {
       const tm = t.timer, trun = tm && running(tm), tkey = `${d.kid.id}:t${t.id}`;
       const act = t.status === 'todo' && tm ? `<button class="btn ${trun ? '' : 'green'} go tgo ${trun ? 'on' : ''}" data-tt="${t.id}" aria-label="${trun ? 'Pausar' : 'Começar'} o cronômetro">${trun ? SVG.pause : SVG.play}<span>${trun ? 'Pausar' : tm.left * 60 < tm.minutes * 60 - 1 ? 'Continuar' : 'Começar'}</span><b class="num" ${trun ? `data-clock="${tkey}"` : ''}>${mmss(trun ? clockLeft(d.kid.id, { id: t.id, ...tm }, 't') : tm.left * 60)}</b></button>`
         : t.status === 'todo' ? `<button class="btn green go" data-do="${t.id}">Concluí!</button>`
-        : doneLike(t.status) ? `<span class="status ok">${im('check')}Feito!</span>${t.status === 'pending' || d.kid.adult ? `<button class="link" data-undo="${t.id}">Desfazer</button>` : ''}`
+        : doneLike(t.status) ? `<span class="status ok">${im('check')}Feito!</span>${(t.status === 'pending' || d.kid.adult) && !(t.timer && !d.kid.adult && !d.kid.has_pin) ? `<button class="link" data-undo="${t.id}">Desfazer</button>` : ''}`
         : `<span class="status no">${im('cross')}Refazer</span>`;
       return `<article class="mission ${doneLike(t.status) ? 'done' : t.status === 'rejected' ? 'rejected' : ''}" data-m="${t.id}" style="animation-delay:${i * 45}ms">
         <div class="info"><span class="tile" data-tile="${t.id}">${im(t.icon)}</span><div class="ttl" data-say="${t.id}" role="button" tabindex="0" aria-label="${esc(t.title)}. Toque para ouvir"><span class="tt">${esc(t.title)}</span></div>${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}<div class="chips">${chips}</div></div>
@@ -1412,7 +1412,14 @@ async function viewKid(id) {
       if (!on) markMine(`${id}:t${tid}`);
       await load();
     }));
-    $$('[data-undo]').forEach(b => b.onclick = guard(async () => { sfx.tap(); await api('DELETE', `/kids/${id}/complete/${b.dataset.undo}`); await load(); }));
+    $$('[data-undo]').forEach(b => b.onclick = guard(async () => {
+      sfx.tap();
+      const t = d.tasks.find(x => x.id === +b.dataset.undo), url = `/kids/${id}/complete/${b.dataset.undo}`;
+      // missão de tempo: pede o PIN de quem fez, para um irmão não apagar o tempo
+      if (t?.timer && !d.kid.adult) { if (!await withKidPin(d.kid, `Para desfazer ${t.title}`, (pin) => api('DELETE', url, { pin }))) return; }
+      else await api('DELETE', url);
+      await load();
+    }));
     // ouvir a missão: botão do alto-falante, o nome ou o ícone
     const speak = (tid) => {
       const t = d.tasks.find(x => x.id === +tid); if (!t) return;
