@@ -347,9 +347,9 @@ router.put('/rewards/:id', wrap(async (req, res) => {
 // ---------- Aprovações ----------
 router.get('/pending', wrap(async (req, res) => {
   const [rows] = await pool.query(
-    `SELECT c.id,c.day,c.created_at,t.title,t.icon,t.coins,k.name kid,k.avatar FROM completions c
+    `SELECT c.id,c.day,c.created_at,t.title,t.icon,t.coins,k.id kid_id,k.name kid,k.avatar,k.color FROM completions c
      JOIN tasks t ON t.id=c.task_id JOIN kids k ON k.id=c.kid_id
-     WHERE c.family_id=? AND c.status='pending' ORDER BY c.day,c.id`, [req.fid]);
+     WHERE c.family_id=? AND c.status='pending' ORDER BY k.sort,k.id,c.day,c.id`, [req.fid]);
   res.json(rows);
 }));
 router.post('/approve', wrap(async (req, res) => {

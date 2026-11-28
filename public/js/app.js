@@ -1638,14 +1638,21 @@ function messageSheet(on, pre = []) {
 
 async function adminPending(pane, refresh) {
   const rows = await api('GET', '/admin/pending');
-  pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Esperando aprovação</h2>${rows.length > 1 ? `<button class="btn green sm" id="all">Aprovar todas (${rows.length})</button>` : ''}</div>
-    ${rows.length ? `<div class="list">${rows.map(r => `<div class="item"><div class="ic">${im(r.icon)}</div><div class="grow"><div class="t">${esc(r.title)}</div>
-      <div class="s">${esc(r.kid)} · ${dmy(r.day)}${r.coins > 0 ? ` · ${num(r.coins)} moedas` : ''}</div></div>
-      <div class="btns"><button class="btn green sm" data-ok="${r.id}">Aprovar</button><button class="btn ghost sm" data-no="${r.id}">Rejeitar</button></div></div>`).join('')}</div>`
-    : zero('party', 'Nada para aprovar agora.')}</section>`;
+  // separado por filho: um bloco para cada criança, com o personagem, quantas missões e "Aprovar todas de ..."
+  const groups = [];
+  for (const r of rows) { let g = groups.find(x => x.id === r.kid_id); if (!g) groups.push(g = { id: r.kid_id, name: r.kid, avatar: r.avatar, color: r.color, rows: [] }); g.rows.push(r); }
+  const item = (r) => `<div class="item"><div class="ic">${im(r.icon)}</div><div class="grow"><div class="t">${esc(r.title)}</div>
+      <div class="s">${dmy(r.day)}${r.coins > 0 ? ` · ${num(r.coins)} moedas` : ''}</div></div>
+      <div class="btns"><button class="btn green sm" data-ok="${r.id}">Aprovar</button><button class="btn ghost sm" data-no="${r.id}">Rejeitar</button></div></div>`;
+  pane.innerHTML = rows.length ? `${groups.length > 1 ? `<div class="pend-top"><span>${rows.length} missões de ${groups.length} filhos</span><button class="btn ghost sm" id="all">Aprovar todas</button></div>` : ''}
+    ${groups.map(g => `<section class="box pend-kid" style="--c:${esc(g.color || '#2a6cf0')}"><div class="box-h"><div class="pend-who"><span class="kid-av" style="background:${esc(g.color || '#2a6cf0')}33">${im(g.avatar, '', 'fox')}</span><h2 class="d">${esc(g.name)}</h2><span class="cnt">${g.rows.length}</span></div>
+      ${g.rows.length > 1 ? `<button class="btn green sm" data-kidall="${g.id}">Aprovar todas de ${esc(g.name)}</button>` : ''}</div>
+      <div class="list">${g.rows.map(item).join('')}</div></section>`).join('')}`
+    : `<section class="box"><div class="box-h"><h2 class="d">Esperando aprovação</h2></div>${zero('party', 'Nada para aprovar agora.')}</section>`;
   const act = (url, ids, msg) => guard(async () => { await api('POST', url, { ids }); sfx.done(); toast(msg); refresh(); });
   $$('[data-ok]').forEach(b => b.onclick = act('/admin/approve', [+b.dataset.ok], 'Aprovada'));
   $$('[data-no]').forEach(b => b.onclick = act('/admin/reject', [+b.dataset.no], 'Rejeitada'));
+  $$('[data-kidall]').forEach(b => { const g = groups.find(x => x.id == b.dataset.kidall); b.onclick = act('/admin/approve', g.rows.map(r => r.id), `Todas de ${g.name} aprovadas`); });
   const all = $('#all'); if (all) all.onclick = act('/admin/approve', rows.map(r => r.id), 'Todas aprovadas');
 }
 
