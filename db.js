@@ -172,6 +172,8 @@ const COLUMNS = [
   ['families', 'end_sound', 'MEDIUMBLOB NULL'],          // som escolhido pela família para o fim do tempo de tela
   ['families', 'end_sound_name', 'VARCHAR(100) NULL'],
   ['families', 'end_sound_type', 'VARCHAR(40) NULL'],
+  ['families', 'time_needs_ok', 'TINYINT NOT NULL DEFAULT 1'], // minutos de tela só valem depois que os pais aprovam a missão
+  ['families', 'block_map', 'VARCHAR(2000) NULL'],      // qual prêmio de tempo libera qual grupo de apps ({"3":"game","5":"video"})
   ['kids', 'locked', 'TINYINT NOT NULL DEFAULT 0'],      // pais bloquearam o tempo de tela desta criança até liberar
   ['kids', 'pin_hash', 'VARCHAR(80) NULL'],              // PIN da criança: pedido ao dar o play no tempo de tela e ao doar minutos
   ['rewards', 'donate', 'TINYINT NOT NULL DEFAULT 0'],   // permite doar minutos entre irmãos

@@ -126,12 +126,13 @@ app.post('/api/auth/reset', wrap(async (req, res) => {
 app.post('/api/auth/logout', (req, res) => { req.session = null; res.json({ ok: true }); });
 app.get('/api/auth/me', wrap(async (req, res) => {
   if (!req.session?.fid) return res.json({ family: null });
-  const [[f]] = await pool.query('SELECT name,email,plan,paid_until,trial_ends,onboarded,setup_pending FROM families WHERE id=?', [req.session.fid]);
+  const [[f]] = await pool.query('SELECT name,email,plan,paid_until,trial_ends,onboarded,setup_pending,time_needs_ok,block_map FROM families WHERE id=?', [req.session.fid]);
   if (!f) { req.session = null; return res.json({ family: null }); }
   const access = billing.access(f), parent = parentReq(req);
   const actor = parent ? members.pub(await members.member(req.session.fid, await actorId(req))) : null;
   const me = members.pub(await members.member(req.session.fid, req.session.mid));
-  res.json({ family: f.name, fid: req.session.fid, pending: !!f.setup_pending, parent: parent && !!actor, actor, me, access, owner: !!access.owner && !!actor?.full, onboarded: !!f.onboarded });
+  let blockMap = null; try { blockMap = f.block_map ? JSON.parse(f.block_map) : null; } catch { blockMap = null; }
+  res.json({ family: f.name, fid: req.session.fid, timeNeedsOk: !!f.time_needs_ok, blockMap, pending: !!f.setup_pending, parent: parent && !!actor, actor, me, access, owner: !!access.owner && !!actor?.full, onboarded: !!f.onboarded });
 }));
 
 const needFamily = (req, res, next) => {

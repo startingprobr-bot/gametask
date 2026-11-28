@@ -657,4 +657,30 @@ router.put('/settings', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Tempo de tela só vale depois da aprovação (ligado = crianças não usam minutos de missões que os pais ainda não conferiram)
+router.put('/time-needs-ok', wrap(async (req, res) => {
+  await pool.query('UPDATE families SET time_needs_ok=? WHERE id=?', [req.body.on ? 1 : 0, req.fid]);
+  res.json({ ok: true });
+}));
+
+// Pais dão minutos de presente (ex.: 2 min de videogame para o Bernardo). Vale só hoje, como o resto do tempo de tela.
+router.post('/give-time', wrap(async (req, res) => {
+  const kid = await ownKidId(req); if (!kid) return res.status(404).json({ error: 'Filho não encontrado' });
+  const m = r2(+req.body.minutes);
+  if (!(m > 0) || m > 600) return res.status(400).json({ error: 'Minutos inválidos (1 a 600)' });
+  const [[rw]] = await pool.query("SELECT id FROM rewards WHERE id=? AND family_id=? AND kind='time' AND active=1", [req.body.reward_id, req.fid]);
+  if (!rw) return res.status(404).json({ error: 'Prêmio de tempo não encontrado' });
+  await pool.query("INSERT INTO ledger (family_id,kid_id,kind,reward_id,amount,day,note) VALUES (?,?,'time',?,?,?,?)",
+    [req.fid, kid, rw.id, m, today(), `Presente dos pais${req.actor?.name ? ' (' + String(req.actor.name).slice(0, 40) + ')' : ''}`]);
+  res.json({ ok: true });
+}));
+
+// Qual prêmio de tempo libera qual grupo de apps no bloqueio (fica no servidor: vale em todos os aparelhos e não se perde)
+router.put('/block-map', wrap(async (req, res) => {
+  const m = {};
+  for (const [k, v] of Object.entries(req.body.map || {})) if (/^\d+$/.test(k) && (v === 'game' || v === 'video')) m[k] = v;
+  await pool.query('UPDATE families SET block_map=? WHERE id=?', [JSON.stringify(m), req.fid]);
+  res.json({ ok: true, map: m });
+}));
+
 module.exports = router;

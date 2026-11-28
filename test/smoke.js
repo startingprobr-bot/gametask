@@ -117,6 +117,13 @@ const step = (m) => console.log('✔', m);
     await ok('POST', `/api/kids/${eva}/complete`, { task_id: ids[0] }); // duplicado ignorado
     home = await ok('GET', `/api/kids/${eva}/home`);
     assert.equal(home.balance, 0); assert.equal(home.pending, 1); step('conclusão fica pendente (sem ganho)');
+    // padrão: minutos de missão pendente NÃO liberam o cronômetro (esperam a aprovação); desligando, valem na hora
+    assert.equal(home.time[0].left, 0); assert.equal(home.time[0].wait, 1);
+    await ok('PUT', '/api/admin/time-needs-ok', { on: false });
+    let h2 = await ok('GET', `/api/kids/${eva}/home`); assert.equal(h2.time[0].left, 1); assert.equal(h2.time[0].wait, 0);
+    await ok('PUT', '/api/admin/time-needs-ok', { on: true });
+    h2 = await ok('GET', `/api/kids/${eva}/home`); assert.equal(h2.time[0].left, 0);
+    step('tempo de tela só vale depois da aprovação (opção dos pais)');
     const pend = await ok('GET', '/api/admin/pending');
     assert.equal(pend.length, 1);
     await ok('POST', '/api/admin/approve', { ids: pend.map(p => p.id) });
@@ -150,6 +157,19 @@ const step = (m) => console.log('✔', m);
     await ok('POST', '/api/admin/use-time', { kid_id: eva, reward_id: game, minutes: 1 });
     const t = (await ok('GET', `/api/kids/${eva}/home`)).time[0];
     assert.equal(t.used, 1); step('tempo usado descontado');
+
+    // presente dos pais: +2 min aparecem na hora para a criança
+    const leftBefore = (await ok('GET', `/api/kids/${eva}/home`)).time.find(x => x.id === game).left;
+    await ok('POST', '/api/admin/give-time', { kid_id: eva, reward_id: game, minutes: 2 });
+    assert.equal((await ok('GET', `/api/kids/${eva}/home`)).time.find(x => x.id === game).left, leftBefore + 2);
+    assert.equal((await api('POST', '/api/admin/give-time', { kid_id: eva, reward_id: game, minutes: 0 })).status, 400);
+    step('pais dão minutos de presente (vale na hora)');
+
+    // ligação prêmio → grupo de apps guardada no servidor (só aceita game/video)
+    const bm = await ok('PUT', '/api/admin/block-map', { map: { [game]: 'game', 99: 'hack', x: 'video' } });
+    assert.deepEqual(bm.map, { [game]: 'game' });
+    assert.deepEqual((await ok('GET', '/api/auth/me')).blockMap, { [game]: 'game' });
+    step('qual prêmio libera qual app fica no servidor');
 
     // cronômetro: começar, pausar (vira tempo usado), acabar sozinho
     const tdb = await mysql.createConnection({ host: process.env.DB_HOST || '127.0.0.1', user: process.env.DB_USER || 'root', password: process.env.DB_PASS || '', database: 'gametask_test' });

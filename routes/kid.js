@@ -109,7 +109,7 @@ router.get('/kids/:id/home', async (req, res) => {
 
   const relevant = new Set(Object.values(sh).flat().map(s => s.reward_id));
   if (kid.adult) rewards.length = 0;
-  const time = await timeState(fid, kid, day, rewards.filter(r => r.kind === 'time' && relevant.has(r.id)), pTime);
+  const time = await timeState(fid, kid, day, rewards, pTime, relevant);
   const goals = rewards.filter(r => r.kind === 'goal' && (r.goal_mode === 'coins' || relevant.has(r.id))).map(r => ({
     id: r.id, title: r.title, icon: r.icon, mode: r.goal_mode, target: r.total_value,
     progress: r2(r.goal_mode === 'coins' ? bal : (gp[r.id] || 0)),
@@ -128,18 +128,23 @@ router.get('/kids/:id/home', async (req, res) => {
 // ---------- Cronômetro do tempo de tela ----------
 // Um cronômetro por recompensa de tempo. Ao pausar (ou acabar), o tempo corrido vira "Tempo usado" no extrato.
 // left = minutos que ainda restam (sem contar o que está correndo); run = segundos corridos desde o play.
-async function timeState(fid, kid, day, rewards, pTime) {
+// relevant: prêmios ligados às tarefas da criança. Também entra o prêmio que teve movimento hoje (ex.: minutos dados pelos pais).
+// Com "tempo só depois da aprovação" ligado na família, missão marcada e ainda não aprovada NÃO libera minutos (wait mostra quanto espera).
+async function timeState(fid, kid, day, rewards, pTime, relevant) {
   if (kid.adult || !rewards.length) return [];
   await pool.query('DELETE FROM time_runs WHERE kid_id=? AND day<>?', [kid.id, day]); // tempo não passa para o dia seguinte
   const [tl] = await pool.query(
     `SELECT reward_id, SUM(CASE WHEN amount>0 THEN amount ELSE 0 END) earned, -SUM(CASE WHEN amount<0 THEN amount ELSE 0 END) used
      FROM ledger WHERE kid_id=? AND kind='time' AND day=? GROUP BY reward_id`, [kid.id, day]);
   const tm = Object.fromEntries(tl.map(x => [x.reward_id, x]));
+  rewards = rewards.filter(r => r.kind === 'time' && (relevant.has(r.id) || tm[r.id]));
+  const [[fam]] = await pool.query('SELECT time_needs_ok FROM families WHERE id=?', [fid]);
+  const needOk = !!fam?.time_needs_ok;
   const [runs] = await pool.query('SELECT reward_id, UNIX_TIMESTAMP(started_at) ts, TIMESTAMPDIFF(SECOND, started_at, NOW()) sec FROM time_runs WHERE kid_id=?', [kid.id]);
   const rn = Object.fromEntries(runs.map(x => [x.reward_id, x]));
   const out = [];
   for (const r of rewards) {
-    const earned = r2(tm[r.id]?.earned || 0), pending = r2(pTime[r.id] || 0);
+    const earned = r2(tm[r.id]?.earned || 0), wait = needOk ? r2(pTime[r.id] || 0) : 0, pending = needOk ? 0 : r2(pTime[r.id] || 0);
     let used = r2(tm[r.id]?.used || 0), run = rn[r.id] ? Math.max(0, +rn[r.id].sec) : null, ended = false;
     const left = Math.max(0, r2(earned + pending - used));
     if (run !== null && run >= left * 60) {
@@ -147,7 +152,7 @@ async function timeState(fid, kid, day, rewards, pTime) {
       used = r2(used + await stopRun(fid, kid.id, r.id, left)); run = null; ended = true;
       push.timeUp(fid, kid, r, ts).catch(e => console.error('aviso de tempo', e.message)); // chega mesmo com o app fechado
     }
-    out.push({ id: r.id, title: r.title, icon: r.icon, unit: r.unit, cap: r.total_value, earned, used, pending, donate: !!r.donate && !r.kid_id,
+    out.push({ id: r.id, title: r.title, icon: r.icon, unit: r.unit, cap: r.total_value, earned, used, pending, wait, donate: !!r.donate && !r.kid_id,
       left: Math.max(0, r2(earned + pending - used)), run, ended });
   }
   return out;
@@ -167,7 +172,7 @@ async function kidTime(fid, kid) {
   const relevant = new Set(Object.values(sh).flat().map(s => s.reward_id));
   const [rewards] = await pool.query("SELECT * FROM rewards WHERE family_id=? AND active=1 AND kind='time' AND (kid_id IS NULL OR kid_id=?)", [fid, kid.id]);
   const { pTime } = await pendingGains(kid.id, sh, day);
-  return timeState(fid, kid, day, rewards.filter(r => relevant.has(r.id)), pTime);
+  return timeState(fid, kid, day, rewards, pTime, relevant);
 }
 // PIN da criança (se os pais definiram): 5 erros por minuto e a criança espera
 const pinFails = new Map();

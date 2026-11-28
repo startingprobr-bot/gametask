@@ -584,13 +584,23 @@ async function nativeWizard(force) {
 // Cada app é Livre, Jogo, Vídeo ou Sempre bloqueado. Jogo e Vídeo liberam enquanto o cronômetro
 // do prêmio ligado a eles corre (ex.: Videogame → Jogos). O PIN de desbloqueio libera tudo por 15 min.
 const BLOCK_SUGGEST = ['com.android.settings', 'com.android.vending', 'com.miui.securitycenter', 'com.sec.android.app.samsungapps', 'com.xiaomi.market'];
-const blockMap = () => { try { return JSON.parse(store.get('gt-block-map') || '{}'); } catch { return {}; } };
+// Qual prêmio libera qual grupo: vem do servidor (vale em todos os aparelhos); a cópia local é só reserva.
+const blockMap = () => { if (ME.blockMap) return { ...ME.blockMap }; try { return JSON.parse(store.get('gt-block-map') || '{}'); } catch { return {}; } };
+// Ainda não configurado: adivinha pelo nome do prêmio (Videogame → Jogos; TV, YouTube, desenho → Vídeos)
+const guessGroup = (title) => /v[ií]deo ?game|game|jog|console|switch|play|tablet|celular/i.test(title || '') ? 'game' : /tv|televis|youtube|v[ií]deo|desenho|netflix|filme/i.test(title || '') ? 'video' : '';
+function effectiveBlockMap(me) {
+  const map = blockMap();
+  if (Object.keys(map).length) return map;
+  for (const t of keep.get('home' + me)?.time || []) { const g = guessGroup(t.title); if (g) map[t.id] = g; }
+  for (const [, c] of clocks) if (!c.kind && !map[c.id]) { const g = guessGroup(c.title); if (g) map[c.id] = g; }
+  return map;
+}
 let blockSig = '';
 // Quem está usando este aparelho: a última criança cujo perfil foi aberto aqui. Cronômetro de irmão em outro aparelho não libera este.
 const blockKid = () => +store.get('gt-block-kid') || 0;
 function blockAllowSync() {
   if (!GtAlarm?.blockAllow) return;
-  const map = blockMap(), allowed = {}, me = blockKid();
+  const me = blockKid(), map = effectiveBlockMap(me), allowed = {};
   for (const [, c] of clocks) { const g = !c.kind && c.kid === me && map[c.id]; if (g) allowed[g] = Math.max(allowed[g] || 0, Math.round(c.ends)); }
   // cronômetro de tela desta criança que acaba primeiro (para avisar: faltam 5, 3, 1 min, 10 s e as batidas)
   let ends = 0, etitle = '';
@@ -687,10 +697,11 @@ async function rewardMapPicker() {
   const { bg, closed } = fullPanel('Qual prêmio libera', `<p class="lead">Quando a criança der o play no cronômetro do prêmio, o grupo escolhido abre até o tempo acabar.</p>
     ${rw.map(r => `<div class="map-card">${im(r.icon, 'map-ic', 'game')}<div class="grow"><b>${esc(r.title)}</b><small>${num(r.total_value)} ${esc(r.unit)} por dia</small>
       <div class="map-opts">${opts.map(([v, ic, l]) => `<label><input type="radio" name="r${r.id}" value="${v}" ${(map[r.id] || '') === v ? 'checked' : ''}><span>${im(ic)}${l}</span></label>`).join('')}</div></div></div>`).join('')}`);
-  bg.addEventListener('change', (e) => {
+  bg.addEventListener('change', async (e) => {
     const id = e.target.name.slice(1), m = blockMap();
     if (e.target.value) m[id] = e.target.value; else delete m[id];
-    store.set('gt-block-map', JSON.stringify(m)); blockSig = ''; blockAllowSync(); sfx.tap();
+    store.set('gt-block-map', JSON.stringify(m)); ME.blockMap = m; blockSig = ''; blockAllowSync(); sfx.tap();
+    try { await api('PUT', '/admin/block-map', { map: m }); } catch (er) { toast(plainErr(er), true); }
   });
   await closed;
 }
@@ -1270,7 +1281,8 @@ async function viewKid(id) {
         <button type="button" class="btn ghost round timer-x" data-x aria-label="Fechar">${SVG.back}</button>
         ${im(x.icon, 'timer-ic', 'game')}<h2 class="d stroke">${esc(x.title)}</h2>
         <div class="timer-face ${run ? 'on' : ''}"><b class="num" ${run ? `data-clock="${key}"` : ''}>${mmss(s)}</b><span>${run ? 'Valendo!' : s > 0 ? 'Pausado' : 'Sem tempo'}</span></div>
-        <p class="timer-hint">${s > 0 ? 'Fez mais missões? O tempo novo soma aqui.' : 'Faça mais missões para ganhar tempo.'}</p>
+        ${x.wait > 0 ? `<p class="timer-wait">${im('hourglass')}<b>+${num(x.wait)} min</b> esperando os pais aprovarem</p>` : ''}
+        <p class="timer-hint">${x.wait > 0 && s <= 0 ? 'Peça para um adulto aprovar suas missões.' : s > 0 ? 'Fez mais missões? O tempo novo soma aqui depois que os pais aprovarem.' : 'Faça mais missões para ganhar tempo.'}</p>
         <div class="timer-btns">${x.donate && !run && !latest.kid.locked ? `<button type="button" class="btn big yellow" data-donate>Doar</button>` : ''}
         <button type="button" class="btn big ${run ? '' : 'green'}" data-go ${!run && (s <= 0 || latest.kid.locked) ? 'disabled' : ''}>${run ? SVG.pause + 'Pausar' : SVG.play + 'Começar'}</button></div>
         ${latest.kid.locked ? '<p class="timer-lock">Os pais bloquearam o tempo de tela. Peça para eles liberarem.</p>' : ''}</div>`;
@@ -1985,7 +1997,7 @@ async function adminRewards(pane, refresh) {
     ${rewards.length ? `<div class="list">${rewards.map(r => `<div class="item ${r.active ? '' : 'off'}"><div class="ic">${im(r.icon, '', 'game')}</div><div class="grow"><div class="t">${esc(r.title)}</div>
       <div class="s">${r.kind === 'time' ? `${num(r.total_value)} ${esc(r.unit)} por dia · ${r.task_count} tarefa(s)${r.task_count ? ` · ${num(r.total_value / r.task_count)} ${esc(r.unit)} cada` : ''}` : `Meta: ${num(r.total_value)} ${r.goal_mode === 'coins' ? 'moedas' : 'missões'}`}${r.kid_id ? ` · <b>só para ${esc(r.kid_name || '?')}</b>` : ''}</div>
       ${r.kind === 'goal' && r.active ? `<div class="gprog">${prog(r).map(({ k, g }) => `<div class="gp"><span class="gn">${esc(k.name)}</span><span class="bar"><i style="width:${Math.min(100, g.progress / g.target * 100).toFixed(1)}%"></i></span><span class="num">${num(g.progress)}/${num(g.target)}</span>${g.ready && full() ? `<button class="btn green sm" data-redeem="${k.id}:${r.id}">Entregar</button>` : ''}</div>`).join('')}</div>` : ''}</div>
-      <div class="btns">${r.kind === 'time' && r.active && wal.kids.length ? `<button class="btn ghost sm" data-use="${r.id}">${im('stopwatch')}Tempo usado</button>` : ''}<button class="btn ghost sm" data-e="${r.id}">Editar</button></div></div>`).join('')}</div>` : zero('gift', 'Crie tempo de videogame, YouTube ou uma meta como ir ao parque.')}</section>`;
+      <div class="btns">${r.kind === 'time' && r.active && wal.kids.length ? `<button class="btn green sm" data-give="${r.id}">${im('gift')}Dar minutos</button><button class="btn ghost sm" data-use="${r.id}">${im('stopwatch')}Tempo usado</button>` : ''}<button class="btn ghost sm" data-e="${r.id}">Editar</button></div></div>`).join('')}</div>` : zero('gift', 'Crie tempo de videogame, YouTube ou uma meta como ir ao parque.')}</section>`;
   const form = (r = { title: '', icon: 'game', kind: 'time', unit: 'min', total_value: 20, goal_mode: 'tasks', active: 1 }) => `
     ${iconName('rn', 'Nome', `<input id="rn" name="title" value="${esc(r.title)}" placeholder="Videogame, YouTube, Parque de diversão" required>`, REWARD_ICONS, slug(r.icon, 'game'))}
     <div class="field"><span class="lab">Tipo</span>${seg('kind', [['time', 'Tempo por dia'], ['goal', 'Meta']], r.kind)}</div>
@@ -2005,6 +2017,15 @@ async function adminRewards(pane, refresh) {
   $('#new').onclick = () => wire(sheet('Nova recompensa', form(), async (f) => { await api('POST', '/admin/rewards', read(f)); toast('Recompensa criada'); refresh(); }, { saveLabel: 'Criar' }));
   $$('[data-use]').forEach(b => b.onclick = () => { const r = rewards.find(x => x.id == b.dataset.use); sheet(`Tempo usado: ${r.title}`, `<div class="field"><label for="uk">Quem usou</label><select id="uk" name="kid">${wal.kids.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select></div><div class="field"><label for="um">Minutos usados hoje</label><input id="um" name="m" type="number" step="any" min="1" required inputmode="numeric"></div>`,
     async (f) => { await api('POST', '/admin/use-time', { kid_id: +f.kid.value, reward_id: r.id, minutes: f.m.value }); toast('Tempo descontado'); refresh(); }, { saveLabel: 'Descontar' }); });
+  // Presente dos pais: minutos extras só para hoje (não precisam de missão nem de aprovação)
+  $$('[data-give]').forEach(b => b.onclick = () => {
+    const r = rewards.find(x => x.id == b.dataset.give);
+    const bg = sheet(`Dar minutos: ${r.title}`, `<div class="field"><label for="gk">Para quem</label><select id="gk" name="kid">${wal.kids.filter(k => !r.kid_id || k.id === r.kid_id).map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="gm">Quantos minutos</label><div class="chips">${[2, 5, 10, 15, 30].map(n => `<button type="button" class="chip" data-m="${n}">${n} min</button>`).join('')}</div>
+      <input id="gm" name="m" type="number" step="1" min="1" max="600" value="2" required inputmode="numeric"><p class="hint">Vale só hoje. Já aparece no cronômetro da criança, sem precisar de missão nem de aprovação.</p></div>`,
+      async (f) => { await api('POST', '/admin/give-time', { kid_id: +f.kid.value, reward_id: r.id, minutes: f.m.value }); sfx.coin(); toast(`${f.m.value} min dados para ${f.kid.selectedOptions[0].textContent}`); refresh(); }, { saveLabel: 'Dar minutos' });
+    $$('[data-m]', bg).forEach(c => c.onclick = () => { $('[name=m]', bg).value = c.dataset.m; sfx.tap(); });
+  });
   $$('[data-redeem]').forEach(b => b.onclick = () => { const [k, g] = b.dataset.redeem.split(':'); sheet('Entregar meta', '<p class="lead" style="margin-top:6px">Confirme que o prêmio foi entregue. O progresso da meta volta a zero (metas em moedas descontam as moedas).</p>',
     async () => { await api('POST', '/admin/redeem', { kid_id: +k, reward_id: +g }); sfx.win(); toast('Meta entregue'); refresh(); }, { saveLabel: 'Confirmar entrega' }); });
   $$('[data-e]').forEach(b => b.onclick = () => { const r = rewards.find(x => x.id == b.dataset.e); wire(sheet('Editar recompensa', form(r), async (f) => { await api('PUT', '/admin/rewards/' + r.id, read(f)); refresh(); })); });
@@ -2063,7 +2084,10 @@ async function adminSettings(pane, refresh) {
   const [w, mb, canFp] = await Promise.all([full() ? api('GET', '/admin/wallet') : null, api('GET', '/admin/members'), pkCan()]);
   const meM = mb.members.find(m => m.me) || {};
   const access = (m) => m.full_access ? 'Acesso completo' : 'Dia a dia';
-  pane.innerHTML = `${full() ? `<form class="box" id="f" novalidate data-sum="1 moeda = ${brl(w.settings.coin_value)}"><div class="box-h"><h2 class="d">Moedas</h2></div>
+  pane.innerHTML = `${full() ? `<section class="box" data-sum="${ME.timeNeedsOk ? 'Só depois da sua aprovação' : 'Na hora em que a criança marca'}"><div class="box-h"><h2 class="d">Tempo de tela</h2></div>
+      <label class="check"><input type="checkbox" id="tno" ${ME.timeNeedsOk ? 'checked' : ''}>Os minutos só valem depois que eu aprovo a missão</label>
+      <p class="hint">Ligado: a criança marca a missão, mas o tempo de videogame, TV ou YouTube só aparece no cronômetro quando um responsável aprova. Desligado: ela já pode usar na hora, e se você rejeitar, os minutos saem. Para dar minutos de presente, use <b>Dar minutos</b> na aba Prêmios.</p></section>` : ''}
+    ${full() ? `<form class="box" id="f" novalidate data-sum="1 moeda = ${brl(w.settings.coin_value)}"><div class="box-h"><h2 class="d">Moedas</h2></div>
       <div class="field"><label for="cv">Valor de 1 moeda em reais</label><input id="cv" name="coin_value" type="number" step="0.01" min="0" value="${w.settings.coin_value}" inputmode="decimal"></div>
       <p class="hint">A aprovação automática é escolhida em cada filho, na aba Filhos.</p>
       <div class="err" role="alert"></div><div class="actions"><button class="btn green">Salvar ajustes</button></div></form>` : ''}
@@ -2091,6 +2115,7 @@ async function adminSettings(pane, refresh) {
 
     ${full() ? `<section class="box" data-sum="${ME.access?.status === 'paid' ? 'Ativa' : ME.access?.status === 'trial' ? 'Período grátis' : 'Ver planos'}"><div class="box-h"><h2 class="d">Assinatura</h2><a class="btn sm" href="#/assinar">${ME.access?.status === 'paid' ? 'Renovar' : 'Ver planos'}</a></div><p class="lead">${planText(ME.access)}</p><div id="guar"></div></section>` : ''}
     <section class="box" data-sum="Desconectar ou voltar a pedir o PIN"><div class="box-h"><h2 class="d">Este aparelho</h2></div><p class="lead">${PAINEL && store.get('gt-pdev') ? 'Este app abre o painel direto, sem PIN. ' : ''}Desconectar faz o aparelho pedir o e-mail e a senha de novo.</p><div class="actions">${PAINEL && store.get('gt-pdev') ? '<button class="btn ghost sm" id="forget">Voltar a pedir o PIN</button>' : ''}<button class="btn red sm" id="out">Desconectar</button></div></section>`;
+  const tno = $('#tno', pane); if (tno) tno.onchange = guard(async () => { await api('PUT', '/admin/time-needs-ok', { on: tno.checked }); ME.timeNeedsOk = tno.checked; sfx.tap(); toast(tno.checked ? 'Pronto: minutos só depois da aprovação' : 'Pronto: minutos valem na hora'); });
   const fg = $('#forget', pane); if (fg) fg.onclick = guard(async () => { await api('DELETE', '/auth/parent/device'); store.set('gt-pdev', ''); toast('Pronto: o app vai pedir o PIN ao abrir'); await route(); });
   const dgUrl = () => `${ORIGIN}/painel?i=${$('[name=dg]:checked', pane).value}`;
   $$('[name=dg]', pane).forEach(r => r.onchange = () => sfx.tap());
