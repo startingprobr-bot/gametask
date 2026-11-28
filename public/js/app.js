@@ -185,7 +185,7 @@ function alarm(kid, x, kind = '') {
   const bg = document.createElement('div'); bg.className = 'alarm-bg' + (kind ? ' good' : ''); bg.setAttribute('role', 'alertdialog'); bg.setAttribute('aria-label', text);
   bg.innerHTML = `<div class="alarm-card">${im('alarm', 'alarm-ic')}<h2 class="d stroke">${kind ? 'Missão cumprida!' : 'Acabou o tempo!'}</h2><p>${esc(text)}</p><button class="btn big" id="alarmOff">Desligar</button></div>`;
   document.body.append(bg);
-  const ring = () => { tone([[880, .28], [660, .28], [880, .28], [660, .28], [880, .28], [660, .45]], 'square', .3, true); navigator.vibrate?.([400, 200, 400, 200, 400]); setTimeout(() => bg.isConnected && say(text), 1500); };
+  const ring = () => { try { const a = new Audio('/sfx/aviso.wav'); a.volume = 1; a.play().catch(() => tone([[880, .28], [660, .28], [880, .28]], 'square', .3, true)); } catch { tone([[880, .28], [660, .28], [880, .28]], 'square', .3, true); } navigator.vibrate?.([400, 200, 400, 200, 400]); setTimeout(() => bg.isConnected && say(text), 1500); };
   // fim do tempo (tela ou missão) avisa UMA vez: a criança pode já estar em outro app e não achar o Desligar.
   // Alarme que repete até desligar fica para os horários marcados (hora de dormir, de ler...).
   ring(); const iv = 0, auto = setTimeout(() => { if (bg.isConnected) bg.remove(); }, 15000);

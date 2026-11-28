@@ -8,7 +8,7 @@ const crypto = require('crypto');
 
 const sha = (b) => crypto.createHash('sha1').update(b).digest('hex');
 // pastas e páginas que o app usa (a página de vendas, os APKs e o service worker ficam só no site)
-const DIRS = ['js', 'css', 'fonts', 'icons', 'img'];
+const DIRS = ['js', 'css', 'fonts', 'icons', 'img', 'sfx'];
 const PAGES = ['ajuda.html', 'privacidade.html', 'manifest.json'];
 
 function walk(root, rel, out) {
