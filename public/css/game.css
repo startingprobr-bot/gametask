@@ -2,6 +2,7 @@
 @font-face{font-family:'Nunito';src:url(/fonts/nunito.woff2) format('woff2');font-weight:200 1000;font-display:swap}
 
 :root{
+  --sab:env(safe-area-inset-bottom,0px); /* no app Android a janela já fica acima da barra de navegação: html.native zera */
   --navy:#0d1b4c; --navy-2:#16296b; --ink:#0d1b4c; --ink-soft:#3a4a82;
   --sky-1:#4aa8ff; --sky-2:#2a6cf0; --sky-3:#1d3fb8;
   --yellow:#ffd21f; --yellow-hi:#ffe970; --yellow-lo:#e8a900;
@@ -202,14 +203,14 @@ body:has(.lobby){background:radial-gradient(120% 80% at 50% 0%,var(--sky-1) 0%,v
 .burst p{color:#fff;font-size:20px;font-weight:900;max-width:28ch}
 
 /* ---------- Toast ---------- */
-#toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:120;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+#toast{position:fixed;left:50%;bottom:max(20px,var(--sab));transform:translateX(-50%);z-index:120;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
 #toast div{background:var(--navy);color:#fff;font-weight:900;padding:12px 18px;border-radius:14px;border:3px solid #fff;box-shadow:var(--drop);animation:toast .4s var(--spring)}
 #toast div.bad{background:var(--red)}
 @keyframes toast{from{transform:translateY(20px) scale(.8);opacity:0}}
 
 /* ---------- Forms / sheets ---------- */
 .sheet-bg{position:fixed;inset:0;z-index:100;background:rgba(8,18,58,.55);backdrop-filter:blur(3px);display:flex;align-items:flex-end;justify-content:center;animation:fade .2s ease both}
-.sheet{width:100%;max-width:620px;max-height:92dvh;overflow:auto;background:#fff;border:2px solid var(--navy);border-bottom:0;border-radius:28px 28px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));animation:sheet .45s var(--out) both}
+.sheet{width:100%;max-width:620px;max-height:92dvh;overflow:auto;background:#fff;border:2px solid var(--navy);border-bottom:0;border-radius:28px 28px 0 0;padding:22px 20px calc(22px + var(--sab));animation:sheet .45s var(--out) both}
 @media (min-width:700px){.sheet-bg{align-items:center}.sheet{border-bottom:2px solid var(--navy);border-radius:28px;box-shadow:0 6px 0 var(--navy)}}
 @keyframes sheet{from{transform:translateY(40px);opacity:0}}
 .sheet h2{font-size:28px;margin-bottom:6px}
@@ -396,7 +397,7 @@ td img{width:24px;height:24px;display:inline-block;vertical-align:-6px;margin-ri
 .wiz{padding:24px 22px}
 .wiz>h2{font-size:28px}
 .wiz .lead{color:var(--ink-soft);font-weight:700;margin:6px 0 16px;max-width:62ch}
-.wiz-foot{position:sticky;bottom:0;display:flex;align-items:center;gap:12px;margin:8px -22px -24px;padding:14px 22px calc(14px + env(safe-area-inset-bottom));background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border-top:2px solid var(--mist);border-radius:0 0 var(--r-lg) var(--r-lg)}
+.wiz-foot{position:sticky;bottom:0;display:flex;align-items:center;gap:12px;margin:8px -22px -24px;padding:14px 22px calc(14px + var(--sab));background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border-top:2px solid var(--mist);border-radius:0 0 var(--r-lg) var(--r-lg)}
 .wiz-foot #next{margin-left:auto;min-width:180px}
 .wiz-count{font-weight:900;color:var(--ink-soft);font-size:15px}
 .kid-rows{display:flex;flex-direction:column;gap:12px;margin-bottom:14px}
@@ -638,7 +639,7 @@ a.btn{text-decoration:none}
 .wheel-won,.wheel-hint{display:flex;align-items:center;gap:10px;margin:0 0 16px;padding:11px 14px;border-radius:var(--r-lg);color:#fff;font-weight:800;border:2px dashed rgba(255,255,255,.45);background:rgba(255,255,255,.1)}
 .wheel-won b{font-family:var(--display);font-weight:400;font-size:20px;color:var(--yellow-hi)}
 .wheel-bg{align-items:center}
-.wheel-card{width:min(420px,94vw);max-height:96dvh;overflow:auto;text-align:center;padding:20px 18px calc(18px + env(safe-area-inset-bottom));border-radius:28px;border:2px solid var(--navy);
+.wheel-card{width:min(420px,94vw);max-height:96dvh;overflow:auto;text-align:center;padding:20px 18px calc(18px + var(--sab));border-radius:28px;border:2px solid var(--navy);
   background:linear-gradient(180deg,#3a63e8,#1a3ab0);box-shadow:0 6px 0 var(--navy),var(--drop);animation:zoom .5s var(--spring) both}
 .wheel-card h2{font-size:34px;margin:0}
 .wheel-sub{color:#fff;font-weight:800;margin:4px 0 14px}
@@ -702,7 +703,7 @@ a.btn{text-decoration:none}
 [hidden]{display:none!important}
 
 /* ---------- v11: convite para instalar ---------- */
-.install{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:90;max-width:560px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border-radius:20px;background:#fff;color:var(--navy);border:2px solid var(--navy);box-shadow:0 5px 0 var(--navy),0 12px 30px rgba(8,18,58,.35);animation:sheet .45s var(--out) both}
+.install{position:fixed;left:12px;right:12px;bottom:calc(12px + var(--sab));z-index:90;max-width:560px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border-radius:20px;background:#fff;color:var(--navy);border:2px solid var(--navy);box-shadow:0 5px 0 var(--navy),0 12px 30px rgba(8,18,58,.35);animation:sheet .45s var(--out) both}
 .install-ic{flex:0 0 auto;width:48px;height:48px;border-radius:12px}
 .install b{display:block;font-family:var(--display);font-weight:400;font-size:19px}
 .install span{display:block;font-size:14px;font-weight:700;color:var(--ink-soft);line-height:1.3}
@@ -711,7 +712,7 @@ a.btn{text-decoration:none}
 
 /* ---------- v12: recados ---------- */
 .msg-bg{align-items:center}
-.msg-card{position:relative;width:min(440px,92vw);padding:56px 20px calc(20px + env(safe-area-inset-bottom));border-radius:28px;background:#fff;border:2px solid var(--navy);box-shadow:0 6px 0 var(--navy),var(--drop);text-align:center;animation:zoom .5s var(--spring) both}
+.msg-card{position:relative;width:min(440px,92vw);padding:56px 20px calc(20px + var(--sab));border-radius:28px;background:#fff;border:2px solid var(--navy);box-shadow:0 6px 0 var(--navy),var(--drop);text-align:center;animation:zoom .5s var(--spring) both}
 .msg-ic{position:absolute;left:50%;top:-44px;width:88px;height:88px;margin-left:-44px;border-radius:50%;background:var(--yellow);border:3px solid var(--navy);display:grid;place-items:center;box-shadow:0 4px 0 var(--navy);animation:ringy 1s ease-in-out infinite}
 .msg-ic img{width:60px;height:60px}
 @keyframes ringy{0%,60%,100%{transform:rotate(0)}10%,30%,50%{transform:rotate(-14deg)}20%,40%{transform:rotate(14deg)}}
@@ -837,13 +838,13 @@ button.meter:active{transform:scale(.98)}
 .checks .hint{margin:0}
 @media (max-width:759px){
   .admin .tabs{position:fixed;left:0;right:0;bottom:0;z-index:60;margin:0;max-width:none;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;
-    padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:#fff;border-top:2px solid var(--navy);box-shadow:0 -6px 20px rgba(13,27,76,.12);overflow:visible}
+    padding:6px 4px calc(6px + var(--sab));background:#fff;border-top:2px solid var(--navy);box-shadow:0 -6px 20px rgba(13,27,76,.12);overflow:visible}
   .admin .tab{position:relative;flex-direction:column;justify-content:center;gap:2px;padding:6px 0 5px;margin:0;border:0;border-radius:14px;color:var(--navy);font-size:10.5px;letter-spacing:-.01em;min-width:0;white-space:nowrap}
   .admin .tab img{width:28px;height:28px}
   .admin .tab.on{background:var(--mist);border:0;box-shadow:inset 0 0 0 2px var(--navy)}
   .admin .tab .cnt{position:absolute;top:0;left:calc(50% + 6px);min-width:20px;height:20px;font-size:12px}
   .admin-top{padding-bottom:14px}
-  .admin-body{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+  .admin-body{padding-bottom:calc(100px + var(--sab))}
 }
 
 /* ---------- v21: cupons de desconto ---------- */
@@ -1057,7 +1058,7 @@ button.meter:active{transform:scale(.98)}
 @media (prefers-reduced-motion:reduce){.loader img{animation:none}}
 /* ---- Assistente "Preparar este aparelho" ---- */
 .wiz-bg{align-items:center}
-.wiz-card{position:relative;width:min(460px,94vw);max-height:92vh;overflow:auto;padding:22px 20px calc(18px + env(safe-area-inset-bottom));border-radius:28px;background:#fff;border:2px solid var(--navy);box-shadow:0 6px 0 var(--navy),var(--drop);animation:zoom .45s var(--spring) both}
+.wiz-card{position:relative;width:min(460px,94vw);max-height:92vh;overflow:auto;padding:22px 20px calc(18px + var(--sab));border-radius:28px;background:#fff;border:2px solid var(--navy);box-shadow:0 6px 0 var(--navy),var(--drop);animation:zoom .45s var(--spring) both}
 .wiz-ic{width:64px;height:64px;display:block;margin:0 auto 6px}
 .wiz-card h2{text-align:center;font-size:26px}
 .wiz-sub{text-align:center;color:var(--ink-soft);font-weight:700;margin:4px 0 12px}
@@ -1273,3 +1274,37 @@ button.meter:active{transform:scale(.98)}
 .pend-who .kid-av img{width:36px;height:36px}
 .pend-who h2{margin:0}
 .pend-who .cnt{min-width:26px;height:26px;padding:0 8px;border-radius:999px;background:var(--red);color:#fff;font-weight:900;font-size:14px;display:grid;place-items:center;border:2px solid var(--navy)}
+html.native{--sab:0px}
+/* topo da criança: nome longo encolhe com "…"; moedas, som e avatar nunca saem da tela */
+.topbar-in{min-width:0}
+.topbar-in>*:not(.who){flex-shrink:0}
+html.native .topbar #back{display:none} /* no Android, o botão voltar do celular já volta à escolha de jogador */
+.who-av{cursor:pointer}
+
+/* ---------- Topo do painel dos pais: voltar | título | ícones ---------- */
+.admin-top .row1{gap:10px}
+.admin-top .ttl{flex:1 1 0;min-width:0;display:flex;flex-direction:column;line-height:1.05}
+.admin-top .ttl h1{flex:none;font-size:clamp(22px,5.4vw,30px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admin-top .ttl .hi{margin-top:3px;color:#fff;font-weight:900;font-size:14px;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admin-top .round{flex:0 0 auto;width:44px;height:44px}
+.admin-top .round img{width:26px;height:26px}
+.admin-top .help-q{font-family:var(--display);font-size:24px;line-height:1;text-decoration:none}
+.admin-top .plan-chip{order:5}
+
+/* ---------- Fileiras de botões no painel: nunca cortam nem escondem um botão ---------- */
+.item .btns{flex-wrap:wrap}
+.item .btns .btn,.box-h .btns .btn{min-width:0;white-space:nowrap}
+@media (max-width:620px){
+  .item .btns .btn{flex:1 1 auto}
+  .box-h{flex-wrap:wrap}
+  .box-h .btns{width:100%}
+  .box-h .btns .btn{flex:1 1 auto}
+}
+/* Filhos no celular: personagem e nome em cima, botões embaixo com a largura toda */
+@media (max-width:480px){
+  .kid-row{flex-wrap:wrap;gap:10px}
+  .kid-id{flex:1 1 100%;flex-direction:row;justify-content:flex-start;gap:10px;text-align:left}
+  .kid-id b{max-width:none;font-size:18px}
+  .kid-act{flex:1 1 100%}
+  .kid-act .btn{font-size:16px}
+}

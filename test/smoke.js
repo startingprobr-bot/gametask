@@ -74,7 +74,9 @@ const step = (m) => console.log('✔', m);
     for (let i = 0; i < 360; i++) { try { await fetch(BASE + '/api/auth/me'); break; } catch { await new Promise(r => setTimeout(r, 250)); } }
     { // os cenários de teste grátis abaixo precisam do teste ligado (o padrão agora é 0, com garantia)
       const sdb = await mysql.createConnection({ host: process.env.DB_HOST || '127.0.0.1', user: process.env.DB_USER || 'root', password: process.env.DB_PASS || '', database: 'gametask_test' });
-      const [[g]] = await sdb.query("SELECT v FROM app_settings WHERE k='trial_days'"); assert.equal(g.v, '0');
+      let g; // o servidor responde antes de terminar de preparar o banco: espera a linha aparecer
+      for (let i = 0; i < 80 && !g; i++) { try { [[g]] = await sdb.query("SELECT v FROM app_settings WHERE k='trial_days'"); } catch {} if (!g) await new Promise(r => setTimeout(r, 250)); }
+      assert.equal(g.v, '0');
       await sdb.query("UPDATE app_settings SET v='90' WHERE k='trial_days'"); await sdb.end();
     }
 
@@ -787,30 +789,13 @@ const step = (m) => console.log('✔', m);
     assert.ok((await (await fetch(BASE + '/app')).text()).includes('/js/app.js'));
     step('landing com preços dinâmicos e app em /app');
 
-    // área dos pais instalada à parte, com disfarce
-    const pnl = await (await fetch(BASE + '/painel?i=notas')).text();
-    assert.ok(pnl.includes('<title>Notas</title>') && pnl.includes('/painel/manifest.json?i=notas') && pnl.includes('/icons/d/notas-180.png') && pnl.includes('/js/app.js'));
-    const mf = await (await fetch(BASE + '/painel/manifest.json?i=notas')).json();
-    assert.deepEqual([mf.id, mf.name, mf.start_url, mf.scope], ['/painel', 'Notas', '/painel?i=notas', '/painel']);
-    assert.equal((await fetch(BASE + mf.icons[1].src)).status, 200);
-    assert.equal((await (await fetch(BASE + '/painel/manifest.json?i=xx')).json()).name, 'Banco'); // disfarce inválido cai no padrão
-    step('área dos pais: página /painel e manifesto com nome e ícone de disfarce');
-    const kmf = await (await fetch(BASE + '/manifest.json')).json();
-    assert.equal(kmf.scope, '/app'); // app das crianças não "engole" o /painel
-
-    // app dos pais lembrado no aparelho: abre o painel só com o cabeçalho; o resto continua trancado
+    // a área dos pais separada saiu: a chave do aparelho (da digital) não abre o painel sozinha, só pelo /auth/parent/bio
     await ok('POST', '/api/auth/parent', { pin: '1234' });
     const { token: pdev } = await ok('POST', '/api/auth/parent/device');
     await ok('POST', '/api/auth/parent/exit');
-    const withDev = (m, u) => fetch(BASE + u, { method: m, headers: { cookie, 'x-parent-device': pdev } });
-    assert.equal((await api('GET', '/api/admin/tasks')).status, 403);
-    assert.equal((await withDev('GET', '/api/admin/tasks')).status, 200);
-    assert.equal((await (await withDev('GET', '/api/auth/me')).json()).parent, true);
-    assert.equal((await (await fetch(BASE + '/api/admin/tasks', { headers: { cookie, 'x-parent-device': 'errado' } })).status), 403);
-    assert.equal((await api('POST', '/api/auth/parent/device')).status, 403); // só logo depois do PIN
-    await withDev('DELETE', '/api/auth/parent/device');
-    assert.equal((await withDev('GET', '/api/admin/tasks')).status, 403);
-    step('app dos pais: abre direto no aparelho lembrado, sem destrancar o app das crianças');
+    assert.equal((await (await fetch(BASE + '/api/admin/tasks', { headers: { cookie, 'x-parent-device': pdev } })).status), 403);
+    assert.ok(!(await (await fetch(BASE + '/painel?i=notas')).text()).includes('<title>Notas</title>'));
+    step('sem área dos pais separada: cabeçalho do aparelho não abre o painel');
 
     // SEO: robots, sitemap, páginas de conteúdo; o app fica fora do Google
     const robots = await (await fetch(BASE + '/robots.txt')).text();

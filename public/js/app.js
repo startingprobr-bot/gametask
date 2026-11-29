@@ -59,14 +59,14 @@ const SVG = {
 // este aparelho: token do app Android ou o endereço dos avisos do navegador (quando houver)
 const devId = () => (typeof fcmTok !== 'undefined' && fcmTok) || (typeof pushEndpoint !== 'undefined' && pushEndpoint) || '';
 async function api(method, url, body, again = 0) {
-  const pdev = PAINEL && store.get('gt-pdev');
+
   let r;
   const me = devId();
   if (url.startsWith('/auth/') && method !== 'GET') meAt = 0; // entrou, saiu ou trocou PIN: pergunta de novo quem é
   // sem resposta em 15 s: avisa em vez de deixar a tela parada para sempre
   const ab = new AbortController(), to = setTimeout(() => ab.abort(), 15000);
   const late = new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('demorou'), { name: 'AbortError' })), 15500)); // o canal nativo não aceita abort
-  try { r = await Promise.race([late, fetch('/api' + url, { method, signal: ab.signal, headers: { 'content-type': 'application/json', ...(pdev ? { 'x-parent-device': pdev } : {}), ...(me ? { 'x-gt-dev': me } : {}) }, body: body ? JSON.stringify(body) : undefined })]); }
+  try { r = await Promise.race([late, fetch('/api' + url, { method, signal: ab.signal, headers: { 'content-type': 'application/json', ...(me ? { 'x-gt-dev': me } : {}) }, body: body ? JSON.stringify(body) : undefined })]); }
   catch (e) { throw new Error(e?.name === 'AbortError' ? 'O GameTask está demorando para responder. Confira a internet e tente de novo.' : 'Sem conexão com o GameTask. Confira a internet e tente de novo.'); }
   finally { clearTimeout(to); }
   const d = await r.json().catch(() => null);
@@ -338,7 +338,7 @@ function showMessage(kidId, m, done) {
 // Procura recados novos a cada 10 s em qualquer tela das crianças (seleção de jogador ou tela de um filho)
 let msgOpen = false, fcmTok = null, pushEndpoint = null;
 async function checkMessages() {
-  if (msgOpen || PAINEL || !ME.family || !ME.access?.active || document.visibilityState !== 'visible') return;
+  if (msgOpen || !ME.family || !ME.access?.active || document.visibilityState !== 'visible') return;
   const [, a, b] = location.hash.split('/');
   if (a && a !== 'kid') return;
   try {
@@ -360,6 +360,7 @@ setTimeout(() => { if (!NATIVE && pushEndpoint === null && 'serviceWorker' in na
 // O site manda a agenda dos próximos 7 dias (avisos, missões com horário e cronômetros ligados aqui);
 // o app marca cada um como despertador, que toca mesmo no silencioso e sem internet.
 const NATIVE = !!window.Capacitor?.isNativePlatform?.();
+if (NATIVE) document.documentElement.classList.add('native'); // a janela do Android já desconta a barra de navegação
 const GtAlarm = NATIVE ? window.Capacitor?.Plugins?.GtAlarm : null;
 let alarmSig = '', alarmWait = 0;
 // nome deste aparelho (ele escolhe em Ajustes); sem nome, "Tablet" ou "Celular" pelo tamanho da tela
@@ -921,15 +922,7 @@ function burst(icon, title, text, btn = 'Continuar', onClose) {
 // Sem zoom de pinça (o iPhone/iPad ignora o user-scalable=no; assim ele também não amplia)
 ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
 
-// ---------- App dos pais ----------
-// Instalado à parte a partir de /painel, com nome e ícone de disfarce: abre direto no painel (digital ou PIN).
-const PAINEL = location.pathname.startsWith('/painel');
-const DISGUISES = [['banco', 'Banco'], ['notas', 'Notas'], ['agenda', 'Agenda'], ['clima', 'Clima'], ['ajustes', 'Ajustes']];
-async function rememberPainel() {
-  if (!PAINEL) return;
-  try { const r = await api('POST', '/auth/parent/device'); store.set('gt-pdev', r.token); await api('POST', '/auth/parent/exit'); } catch {}
-}
-const myDisguise = () => { const k = new URLSearchParams(location.search).get('i'); return DISGUISES.find(d => d[0] === k) || DISGUISES[0]; };
+
 
 // ---------- Roteador ----------
 let timer, ME = {};
@@ -952,9 +945,9 @@ async function route() {
   if (a === 'criar' || a === 'login' || a === 'comprar') { location.hash = store.get('gt-plan') ? '#/assinar' : '#/'; return; }
   if (a === 'assinar' || !me.access.active) return viewPaywall(me);
   if (a === 'dono') return !me.parent ? viewPin() : me.owner ? viewOwner() : (location.hash = '#/');
-  if (PAINEL && !me.parent && store.get('gt-pdev')) store.set('gt-pdev', ''); // lembrança apagada no servidor: pede o PIN de novo
+
   if (NATIVE) setTimeout(() => nativeWizard().catch(() => {}), 1500);
-  if (PAINEL && a !== 'dono') { if (me.parent) setTimeout(() => maybePushWizard().catch(() => {}), 1500); return !me.parent ? viewPin() : me.onboarded ? viewAdmin() : viewSetup(); }
+
   if (a === 'kid' && b) return viewKid(+b);
   if (a === 'admin' || a === 'setup') return !me.parent ? viewPin() : me.onboarded ? viewAdmin() : viewSetup();
   await viewPlayers(me);
@@ -1013,13 +1006,13 @@ addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv =
 addEventListener('appinstalled', () => { $('.install')?.remove(); toast('GameTask instalado!'); });
 function installBanner() {
   if (inApp() || $('.install')) return;
-  const snKey = PAINEL ? 'gt-install-later-p' : 'gt-install-later';
+  const snKey = 'gt-install-later';
   const snooze = +(store.get(snKey) || 0);
   if (Date.now() < snooze) return;
   if (!installEv && !onIOS) return;
   if ($('.sheet-bg,.burst')) return setTimeout(installBanner, 8000);
   const d = document.createElement('div'); d.className = 'install'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Instalar o GameTask');
-  d.innerHTML = `<img src="${PAINEL ? `/icons/d/${myDisguise()[0]}-192.png` : '/icons/icon-192.png'}" alt="" class="install-ic"><div class="grow"><b>${PAINEL ? `Instale a área dos pais (aparece como "${myDisguise()[1]}")` : 'Instale o GameTask'}</b>
+  d.innerHTML = `<img src="/icons/icon-192.png" alt="" class="install-ic"><div class="grow"><b>Instale o GameTask</b>
     <span>${installEv ? 'Abre como um app, em tela cheia, direto da tela inicial.' : 'Toque em <b>Compartilhar</b> <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg> e depois em <b>Adicionar à Tela de Início</b>.'}</span></div>
     ${installEv ? '<button class="btn green sm" data-in>Instalar</button>' : ''}<button class="install-x" data-later aria-label="Agora não">✕</button>`;
   document.body.append(d);
@@ -1384,6 +1377,7 @@ async function viewKid(id) {
     wireSound();
     $('.done-list')?.addEventListener('toggle', (e) => { showDone = e.target.open; sfx.tap(); });
     $('#back').onclick = () => { sfx.tap(); location.hash = '#/'; };
+    $('.who-av').onclick = () => say(d.kid.name); // toque no personagem: fala o nome
     const spinIt = (w, celebrate) => openWheel({ ...bonusWheel(id, w), celebrate, done: () => load().catch(() => {}) });
     if (d.messages?.length) checkMessages();
     else if (d.fix?.length && !$('.sheet-bg,.burst')) openWheel({ ...(d.fix[0].kind === 'free' ? freeWheel : fixWheel)(d.fix[0], () => api('POST', `/kids/${id}/fix/${d.fix[0].id}/spin`, {})), done: () => load().catch(() => {}) });
@@ -1552,17 +1546,17 @@ function viewPin() {
   const finger = pkIds().length && (bioApp() || window.PublicKeyCredential);
   app.innerHTML = `<div class="lobby"><div class="auth">
     <div class="logo">${im('lock')}<h1 class="d stroke" style="font-size:44px">Painel dos pais</h1></div>
-    <div class="card" id="card">${finger ? `<button class="btn green finger" id="fp">${SVG.finger}Entrar com a digital</button><p class="or">ou digite seu PIN</p>` : '<h2 class="d" style="text-align:center">Digite seu PIN</h2>'}${PAINEL ? '<p class="hint" style="text-align:center">Só desta vez: depois este app abre direto.</p>' : ''}
+    <div class="card" id="card">${finger ? `<button class="btn green finger" id="fp">${SVG.finger}Entrar com a digital</button><p class="or">ou digite seu PIN</p>` : '<h2 class="d" style="text-align:center">Digite seu PIN</h2>'}
       <div class="pin-dots" id="dots" aria-hidden="true">${'<i></i>'.repeat(4)}</div>
       <div class="err" id="err" role="alert" style="text-align:center"></div>
       <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn ghost" data-k="${n}">${n}</button>`).join('')}
         <button class="btn ghost" data-k="del" aria-label="Apagar">${SVG.del}</button><button class="btn ghost" data-k="0">0</button><button class="btn green" data-k="ok">OK</button></div>
     </div>
-    ${PAINEL ? '' : '<div class="actions"><button class="btn ghost sm" id="back">Voltar ao jogo</button></div>'}</div></div>`;
+    <div class="actions"><button class="btn ghost sm" id="back">Voltar ao jogo</button></div></div></div>`;
   const dots = () => { const n = Math.max(4, pin.length); $('#dots').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join(''); };
   const submit = async () => {
     if (pin.length < 4) return;
-    try { await api('POST', '/auth/parent', { pin }); await rememberPainel(); sfx.done(); document.removeEventListener('keydown', kb); await route(); }
+    try { await api('POST', '/auth/parent', { pin }); sfx.done(); document.removeEventListener('keydown', kb); await route(); }
     catch (er) { pin = ''; dots(); $('#err').textContent = er.message; const c = $('#card'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); sfx.bad(); }
   };
   const press = (k) => { if (k === 'del') pin = pin.slice(0, -1); else if (k === 'ok') return submit(); else if (pin.length < 8) pin += k; $('#err').textContent = ''; sfx.tap(); dots(); };
@@ -1576,7 +1570,7 @@ function viewPin() {
   const useFp = async (auto) => {
     if (!fp || fp.disabled) return;
     fp.disabled = true;
-    try { await pkUse(); await rememberPainel(); sfx.done(); document.removeEventListener('keydown', kb); await route(); }
+    try { await pkUse(); sfx.done(); document.removeEventListener('keydown', kb); await route(); }
     catch (er) { if (!auto) { $('#err').textContent = pkErr(er); sfx.bad(); } }
     finally { fp.disabled = false; }
   };
@@ -1599,10 +1593,12 @@ async function viewAdmin() {
   const plan = !full() ? '' : ac.status === 'trial' ? `<a class="plan-chip ${ac.days_left <= 10 ? 'warn' : ''}" href="#/assinar">${im('hourglass')}Grátis: ${ac.days_left} ${ac.days_left === 1 ? 'dia' : 'dias'}</a>`
     : ac.status === 'paid' && ac.days_left <= 10 ? `<a class="plan-chip warn" href="#/assinar">${im('hourglass')}Renovar em ${ac.days_left} d</a>` : '';
   const offerFp = !pkIds().length && !store.get('gt-pk-skip') && await pkCan();
-  app.innerHTML = `<div class="admin"><header class="admin-top"><div class="row1"><h1 class="d stroke-sm">Painel dos pais</h1>
-      ${ME.actor ? `<span class="who-chip">Olá, ${esc(ME.actor.name)}</span>` : ''}
-      ${plan}<a class="btn ghost sm help-link" href="${ORIGIN}/ajuda" target="_blank" rel="noopener">Ajuda</a>${ME.owner ? `<a class="btn sm" href="#/dono">${im('chart')}Dono</a>` : ''}
-      ${PAINEL ? '' : '<button class="btn ghost sm" id="exit">Voltar ao jogo</button>'}</div>
+  // topo enxuto: voltar ao jogo | título e quem abriu | plano | ajuda e dono só com ícone
+  app.innerHTML = `<div class="admin"><header class="admin-top"><div class="row1">
+      <button class="btn ghost round" id="exit" aria-label="Voltar ao jogo" title="Voltar ao jogo">${SVG.back}</button>
+      <div class="ttl"><h1 class="d stroke-sm">Painel dos pais</h1>${ME.actor ? `<span class="hi">Olá, ${esc(ME.actor.name)}</span>` : ''}</div>
+      ${plan}${ME.owner ? `<a class="btn ghost round" href="#/dono" aria-label="Painel do dono" title="Painel do dono">${im('chart')}</a>` : ''}
+      <a class="btn ghost round help-q" href="${ORIGIN}/ajuda" target="_blank" rel="noopener" aria-label="Ajuda" title="Ajuda">?</a></div>
     ${offerFp ? `<div class="fp-offer">${SVG.finger}<span><b>Abrir o painel com a digital neste aparelho?</b> Mais rápido que digitar o PIN.</span><button class="btn green sm" id="fpOn">Ativar</button><button class="btn ghost sm" id="fpNo">Agora não</button></div>` : ''}
     <nav class="tabs" aria-label="Seções">${tabs.map(([k, ic, l]) => `<button class="tab ${k === tab ? 'on' : ''}" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${im(ic)}${l}${k === 'pending' && pendingN ? `<span class="cnt">${pendingN}</span>` : ''}</button>`).join('')}</nav></header>
     <main class="admin-body" id="pane"></main></div>`;
@@ -2118,23 +2114,19 @@ async function adminSettings(pane, refresh) {
         <div class="s">${esc(m.role)} · ${access(m)}${m.plays ? ' · na rotina' : ''}${m.passkeys ? ' · digital' : ''}${m.email ? ' · ' + esc(m.email) : ''}</div></div>
         <div class="btns"><button class="btn ghost sm" data-m="${m.id}">Editar</button></div></div>`).join('')}</div>
       ${mb.invites.length ? `<p class="hint">${mb.invites.length === 1 ? '1 convite aguardando' : mb.invites.length + ' convites aguardando'} (${mb.invites.map(i => esc(i.name)).join(', ')}). <button type="button" class="link" id="invX">Cancelar convites</button></p>` : ''}</section>` : ''}
-    <section class="box" data-sum="Painel como outro app, com disfarce"><div class="box-h"><h2 class="d">Área dos pais separada</h2></div>
-      <p class="lead">Instale o painel como outro app no seu celular. Ele abre direto aqui, com a digital ou o PIN, sem passar pelo jogo. Escolha um disfarce para a criança não reconhecer:</p>
-      <div class="disg" role="radiogroup" aria-label="Disfarce do app">${DISGUISES.map(([k, n], i) => `<label><input type="radio" name="dg" value="${k}" ${i === 0 ? 'checked' : ''}><img src="/icons/d/${k}-192.png" alt=""><span>${n}</span></label>`).join('')}</div>
-      <div class="actions"><button class="btn green sm" id="sepGo">Instalar neste aparelho</button><button class="btn ghost sm" id="sepCopy">Copiar link</button></div>
-      <p class="hint">Abre uma página no navegador. No Android, toque em <b>Instalar</b>. No iPhone, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>. Para outro celular, copie o link e abra lá.</p></section>
+    
     <section class="box" id="sgroup" data-sum="Carregando…"><div class="box-h"><h2 class="d">Sons e alarmes</h2></div><div id="sg"></div></section>
     ${NATIVE && GtAlarm?.blockCheck ? '<section class="box" id="blockBox" data-sum="Desligado"><div class="box-h"><h2 class="d">Bloqueio de apps</h2></div></section>' : ''}
     ${!NATIVE ? '<section class="box" data-sum="Alarmes no silencioso e recados com o app fechado"><div class="box-h"><h2 class="d">App para Android</h2></div><p class="lead">No Android, o app toca os alarmes e os recados como despertador, mesmo no silencioso. Versão de teste.</p><div class="actions"><a class="btn green sm" href="/android" target="_blank" rel="noopener">Baixar o app Android</a></div></section>' : ''}
 
     ${full() ? `<section class="box" data-sum="${ME.access?.status === 'paid' ? 'Ativa' : ME.access?.status === 'trial' ? 'Período grátis' : 'Ver planos'}"><div class="box-h"><h2 class="d">Assinatura</h2><a class="btn sm" href="#/assinar">${ME.access?.status === 'paid' ? 'Renovar' : 'Ver planos'}</a></div><p class="lead">${planText(ME.access)}</p><div id="guar"></div></section>` : ''}
-    <section class="box" data-sum="Desconectar ou voltar a pedir o PIN"><div class="box-h"><h2 class="d">Este aparelho</h2></div><p class="lead">${PAINEL && store.get('gt-pdev') ? 'Este app abre o painel direto, sem PIN. ' : ''}Desconectar faz o aparelho pedir o e-mail e a senha de novo.</p><div class="actions">${PAINEL && store.get('gt-pdev') ? '<button class="btn ghost sm" id="forget">Voltar a pedir o PIN</button>' : ''}<button class="btn red sm" id="out">Desconectar</button></div></section>`;
+    <section class="box" data-sum="Desconectar"><div class="box-h"><h2 class="d">Este aparelho</h2></div><p class="lead">Desconectar faz o aparelho pedir o e-mail e a senha de novo.</p><div class="actions"><button class="btn red sm" id="out">Desconectar</button></div></section>`;
   const tno = $('#tno', pane); if (tno) tno.onchange = guard(async () => { await api('PUT', '/admin/time-needs-ok', { on: tno.checked }); ME.timeNeedsOk = tno.checked; sfx.tap(); toast(tno.checked ? 'Pronto: minutos só depois da aprovação' : 'Pronto: minutos valem na hora'); });
-  const fg = $('#forget', pane); if (fg) fg.onclick = guard(async () => { await api('DELETE', '/auth/parent/device'); store.set('gt-pdev', ''); toast('Pronto: o app vai pedir o PIN ao abrir'); await route(); });
-  const dgUrl = () => `${ORIGIN}/painel?i=${$('[name=dg]:checked', pane).value}`;
-  $$('[name=dg]', pane).forEach(r => r.onchange = () => sfx.tap());
-  $('#sepGo', pane).onclick = () => { sfx.tap(); if (!window.open(dgUrl(), '_blank')) location.href = dgUrl(); };
-  $('#sepCopy', pane).onclick = async () => { try { await navigator.clipboard.writeText(dgUrl()); toast('Link copiado'); } catch { toast(dgUrl()); } };
+
+
+
+
+
   const f = $('#f'); if (f) f.onsubmit = async (e) => {
     e.preventDefault();
     try { await api('PUT', '/admin/settings', { coin_value: f.coin_value.value }); toast('Ajustes salvos'); f.querySelector('.err').textContent = ''; }
@@ -2209,8 +2201,8 @@ async function soundBox(box) {
     const f = e.target.files[0]; if (!f) return;
     if (f.size > 700 * 1024) throw new Error('Arquivo grande demais. Escolha um som de até 700 KB (alguns segundos).');
     const type = f.type || (/\.mp3$/i.test(f.name) ? 'audio/mpeg' : /\.wav$/i.test(f.name) ? 'audio/wav' : /\.ogg$/i.test(f.name) ? 'audio/ogg' : /\.(m4a|aac)$/i.test(f.name) ? 'audio/mp4' : '');
-    const pdev = PAINEL && store.get('gt-pdev'), me = devId();
-    const r = await fetch('/api/admin/sound', { method: 'POST', body: f, headers: { 'content-type': type, 'x-name': encodeURIComponent(f.name), ...(pdev ? { 'x-parent-device': pdev } : {}), ...(me ? { 'x-gt-dev': me } : {}) } });
+    const me = devId();
+    const r = await fetch('/api/admin/sound', { method: 'POST', body: f, headers: { 'content-type': type, 'x-name': encodeURIComponent(f.name), ...(me ? { 'x-gt-dev': me } : {}) } });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'Não deu para enviar o som');
     sfx.win(); toast('Som salvo! Os aparelhos vão usar o novo som.'); syncEndSound(true); soundBox(box);
@@ -2223,7 +2215,7 @@ async function soundBox(box) {
 }
 
 // Sanfona: cada bloco vira uma linha (ícone, título e resumo) que abre ao tocar. Lembra o que estava aberto.
-const ACC_IC = { 'Sons e alarmes': 'bell', 'Aparelhos e alarmes': 'phone', 'Permissões deste aparelho': 'check', 'Som do fim do tempo': 'bell', 'Bloqueio de apps': 'lock', 'App para Android': 'phone', 'Alarme deste celular': 'clock', 'Moedas': 'coin', 'Meu acesso': 'lock', 'Responsáveis': 'people', 'Área dos pais separada': 'phone', 'Avisos neste aparelho': 'bell', 'Avisos programados': 'clock', 'Últimos avisos enviados': 'check', 'Assinatura': 'moneybag', 'Este aparelho': 'gear' };
+const ACC_IC = { 'Sons e alarmes': 'bell', 'Aparelhos e alarmes': 'phone', 'Permissões deste aparelho': 'check', 'Som do fim do tempo': 'bell', 'Bloqueio de apps': 'lock', 'App para Android': 'phone', 'Alarme deste celular': 'clock', 'Moedas': 'coin', 'Meu acesso': 'lock', 'Responsáveis': 'people', 'Avisos neste aparelho': 'bell', 'Avisos programados': 'clock', 'Últimos avisos enviados': 'check', 'Assinatura': 'moneybag', 'Este aparelho': 'gear' };
 function accordion(pane) {
   const open = new Set((store.get('gt-acc') || '').split('|').filter(Boolean));
   $$(':scope > .box, :scope > #sgAl > .box', pane).forEach(el => {
@@ -2332,7 +2324,7 @@ async function viewPaywall() {
   const keep = $('#keepFree'); if (keep) keep.onclick = () => { sfx.tap(); location.hash = '#/'; };
   const want = store.get('gt-plan'); if (want) { $(`[data-plan="${want}"]`)?.closest('.plan').classList.add('pick'); setTimeout(() => store.set('gt-plan', ''), 1500); }
   $('#out').onclick = () => sheet('Desconectar este aparelho?', '<p class="lead" style="margin-top:6px">Será preciso entrar com o e-mail e a senha da família de novo.</p>',
-    async () => { await api('POST', '/auth/logout'); location.href = PAINEL ? location.pathname + location.search : LOCAL ? '/' : '/app'; }, { saveLabel: 'Desconectar', danger: true });
+    async () => { await api('POST', '/auth/logout'); location.href = LOCAL ? '/' : '/app'; }, { saveLabel: 'Desconectar', danger: true });
 }
 
 // ---------- Catálogo de tarefas ----------
@@ -2717,7 +2709,7 @@ async function adminAlarms(pane, refresh) {
 const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 let wizShown = false;
 async function maybePushWizard() {
-  if (NATIVE || wizShown || !ME?.family || !ME.access?.plus || !pushOk() || !(standalone || PAINEL) || $('.sheet-bg')) return;
+  if (NATIVE || wizShown || !ME?.family || !ME.access?.plus || !pushOk() || !standalone || $('.sheet-bg')) return;
   const st = store.get('gt-pushwiz') || '';
   if (st === 'done' || (st.startsWith('later:') && Date.now() < +st.slice(6))) return;
   const sub = await mySub().catch(() => null);
@@ -2740,7 +2732,7 @@ async function pushSubscribe() {
   const reg = await navigator.serviceWorker.ready, opts = { userVisibleOnly: true, applicationServerKey: b64key(key) };
   let s = await reg.pushManager.getSubscription();
   if (!s) { try { s = await reg.pushManager.subscribe(opts); } catch { await new Promise(r => setTimeout(r, 800)); s = await reg.pushManager.subscribe(opts); } }
-  if (PAINEL && ME.parent) await api('POST', '/admin/push', { sub: s.toJSON(), label: guessLabel(), reminders: true, approvals: true });
+
   else await api('POST', '/push/device', { sub: s.toJSON(), label: guessLabel() });
   return s;
 }
