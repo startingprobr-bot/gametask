@@ -1336,7 +1336,7 @@ async function viewKid(id) {
     };
     const timeMeter = (t) => {
       const run = running(t), key = `${d.kid.id}:${t.id}`;
-      return `<button type="button" class="meter ${run ? 'running' : ''}" data-timer="${t.id}" aria-label="Cronômetro de ${esc(t.title)}">${im(t.icon, '', 'game')}<div class="lbl"><b>${esc(t.title)}</b><span class="num">${run ? `<i class="live"></i><span data-clock="${key}">${mmss(clockLeft(d.kid.id, t))}</span>` : `${Number.isInteger(t.left) ? num(t.left) : mmss(t.left * 60)} de ${num(t.cap)} ${esc(t.unit)}`}${t.wait > 0 ? ` <em class="wt" title="Esperando os pais aprovarem">+${num(t.wait)} ${im('hourglass')}</em>` : ''}</span></div>
+      return `<button type="button" class="meter ${run ? 'running' : ''}" data-timer="${t.id}" aria-label="Cronômetro de ${esc(t.title)}">${im(t.icon, '', 'game')}<div class="lbl"><b>${esc(t.title)}</b><span class="num">${run ? `<i class="live"></i><span data-clock="${key}">${mmss(clockLeft(d.kid.id, t))}</span>` : `${Number.isInteger(t.left) ? num(t.left) : mmss(t.left * 60)} de ${num(t.cap)} ${esc(t.unit)}`}${t.wait > 0 ? ` <em class="wt" title="Esperando os pais aprovarem">+${num(t.wait)}</em>` : ''}</span></div>
         <div class="bar">${t.wait > 0 && t.cap ? `<i class="wait" style="width:${Math.min(100, (t.left + t.wait) / t.cap * 100)}%"></i>` : ''}<i style="width:${t.cap ? Math.min(100, t.left / t.cap * 100) : 0}%"></i></div></button>`;
     };
     const mission = (t, i) => {
@@ -1365,12 +1365,12 @@ async function viewKid(id) {
     app.innerHTML = `<div class="lobby">
       <div class="topbar"><div class="topbar-in"><button class="btn ghost round" id="back" aria-label="Trocar jogador">${SVG.back}</button>
         <span class="who-av" role="button" tabindex="0" aria-label="Trocar jogador" style="--c:${esc(d.kid.color)}">${im(d.kid.avatar, '', 'fox')}</span><span class="who d stroke-sm">${esc(d.kid.name.trim().split(/\s+/)[0])}</span>
-        <div class="pills">${d.kid.adult ? '' : `<div class="pill" id="coinPill" title="${d.pending_coins ? `${num(d.balance)} moedas, mais ${num(d.pending_coins)} esperando os pais aprovarem` : 'Moedas'}">${im('coin')}<span class="pill-txt"><b id="coinNum">${num(d.balance)}</b>${d.pending_coins ? `<small class="pend" aria-hidden="true">+<span id="coinWait">${num(d.pending_coins)}</span> ${im('hourglass')}</small>` : ''}</span></div>`}</div>
+        <div class="pills">${d.kid.adult ? '' : `<div class="pill" id="coinPill" title="${d.pending_coins ? `${num(d.balance)} moedas, mais ${num(d.pending_coins)} esperando os pais aprovarem` : 'Moedas'}">${im('coin')}<b id="coinNum">${num(d.balance)}</b></div>`}</div>
         ${kidBtnHtml()}</div></div>
       ${d.kid.locked ? `<div class="lock-banner" role="status">${im('lock')}<span>Tempo de tela bloqueado pelos pais</span></div>` : ''}
       <div class="wrap ${first ? 'intro' : ''}"><div class="hud">
         <section class="stage" style="--c:${esc(d.kid.color)}"><div class="avatar">${im(d.kid.avatar, '', 'fox')}</div>
-          <div><h1 class="d stroke">${head}</h1><p class="cheer">${sub}</p></div>
+          <div><h1 class="d stroke">${head}</h1><p class="cheer">${sub}</p>${d.pending_coins > 0 && !d.kid.adult ? `<p class="cheer-wait"><b>+<span id="coinWait">${num(d.pending_coins)}</span></b> moedas esperando aprovação</p>` : ''}</div>
           <div class="xp"><div class="xp-head"><span>Missões de hoje</span><span class="num">${done} de ${d.total}</span></div><div class="segs">${segs}</div></div>
         </section>
         ${d.time.length || d.goals.length ? `<section class="panel">${d.time.map(timeMeter).join('')}${d.time.length && d.goals.length ? '<div class="gap"></div>' : ''}${d.goals.map(goalRoad).join('')}</section>` : ''}</div>

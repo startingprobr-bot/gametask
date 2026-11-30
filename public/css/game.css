@@ -1325,12 +1325,9 @@ html.native .topbar #back{display:none} /* no Android, o botão voltar do celula
 .mission .status{padding:4px 10px 4px 4px;font-size:14px}
 .mission .status img{width:22px;height:22px}
 /* saldo: aprovado + o que espera os pais, mais apagado */
-/* saldo: o que espera aprovação fica dentro da mesma pílula, embaixo do número, em letra normal */
-.pill{height:auto;min-height:40px}
-.pill-txt{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;line-height:1}
-.pill .pend{display:inline-flex;align-items:center;gap:2px;margin:1px 0 4px;font-family:inherit;font-weight:500;font-size:12px;line-height:1.1;color:rgba(255,255,255,.78)}
-.pill .pend img{position:static;transform:none;filter:none;width:12px;height:12px;opacity:.85}
-@media (max-width:620px){.pill{min-height:36px}}
+/* moedas que esperam aprovação: linha própria no quadro, a pílula do topo fica só com o saldo */
+.cheer-wait{margin-top:6px;font-weight:700;font-size:14px;color:rgba(255,255,255,.85)}
+.cheer-wait b{color:var(--yellow-hi,#ffe970);font-weight:900}
 
 /* aviso de instalar: uma linha curta e espaço reservado embaixo */
 .install{padding:8px 8px 8px 10px;gap:10px}
@@ -1370,7 +1367,6 @@ body.has-install{padding-bottom:calc(96px + var(--sab))}
 .bar i.wait{position:absolute;left:0;top:0;background:rgba(255,255,255,.32);box-shadow:none}
 .bar i:not(.wait){position:relative}
 .meter .lbl .wt{font-style:normal;font-weight:600;font-size:13px;opacity:.8;white-space:nowrap}
-.meter .lbl .wt img{width:12px;height:12px;vertical-align:-1px}
 /* missão recusada: botão de refazer */
 .mission .go.redo-btn{flex:0 0 auto;min-width:0;min-height:52px;padding:0 12px;gap:6px;font-size:16px;border-radius:999px;background:linear-gradient(180deg,#ffd27a,#ff9f2e);color:var(--navy)}
 .mission .go.redo-btn svg{width:20px;height:20px}
