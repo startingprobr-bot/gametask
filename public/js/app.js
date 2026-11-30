@@ -120,10 +120,10 @@ const sfx = {
   ring: () => tone([[988, .12], [784, .12], [988, .12], [784, .12], [1175, .3]], 'triangle', .09),
   fix: () => tone([[392, .2], [330, .2], [262, .45]], 'triangle', .09),
 };
-function soundBtn() {
-  const call = window.Capacitor?.isNativePlatform?.() ? `<button class="btn ghost round call-btn" id="callBtn" aria-label="Ligar para a família">${SVG.phone}</button>` : '';
-  return `${call}<button class="btn ghost round" id="snd" aria-label="${muted ? 'Ligar som' : 'Desligar som'}">${muted ? SVG.off : SVG.on}</button>`;
-}
+const callBtnHtml = () => window.Capacitor?.isNativePlatform?.() ? `<button class="btn ghost round call-btn" id="callBtn" aria-label="Ligar para a família">${SVG.phone}</button>` : '';
+const sndBtnHtml = () => `<button class="btn ghost round" id="snd" aria-label="${muted ? 'Ligar som' : 'Desligar som'}">${muted ? SVG.off : SVG.on}</button>`;
+// No topo da tela do jogador: só o botão de ligar (no app). Sem ele (navegador), fica o do som.
+const kidBtnHtml = () => callBtnHtml() || sndBtnHtml();
 function wireSound() {
   const cb = $('#callBtn'); if (cb) cb.onclick = () => { sfx.tap(); callPicker($('.topbar .who')?.textContent.trim() || ''); };
   const b = $('#snd'); if (!b) return;
@@ -875,7 +875,7 @@ async function appUpdate() {
   let v; try { v = await appVersion(); } catch { return toast('Sem conexão para procurar a atualização.', true); }
   if (v.versionCode <= info.versionCode) return toast('Você já está com a versão mais recente.');
   sheet('Nova versão do GameTask', `<p class="lead" style="margin-top:6px">Tem uma versão mais nova. O app baixa e instala sozinho (uns 8 MB) e depois reabre. Se o Android pedir uma confirmação, toque em <b>Atualizar</b>.</p>`,
-    async () => { await doAppUpdate(); }, { saveLabel: 'Atualizar agora' });
+    async () => { $('.sheet-bg')?.remove(); await doAppUpdate(); }, { saveLabel: 'Atualizar agora' }); // a janela sai para a barra de progresso aparecer
 }
 async function doAppUpdate() {
   const ov = document.createElement('div'); ov.className = 'loader soft'; ov.setAttribute('role', 'progressbar');
@@ -1230,9 +1230,8 @@ async function viewPlayers(me = ME) {
 }
 function drawPlayers(me, kids, calm) {
   app.innerHTML = `<div class="lobby${calm ? ' calm' : ''}"><div class="rays"></div>
-    <div class="lobby-bar">${soundBtn()}</div>
+    <div class="lobby-head"><div class="lh-l">${callBtnHtml()}</div><h1 class="d stroke">GameTask</h1><div class="lh-r">${sndBtnHtml()}</div></div>
     <div class="wrap">
-      <div class="select-title"><h1 class="d stroke">GameTask</h1><p>${kids.length ? 'Quem vai jogar agora?' : 'Nenhum jogador ainda'}</p></div>
       ${kids.length ? `<div class="roster">${kids.map(k => `<button class="hero" data-id="${k.id}" style="--c:${esc(k.color)}" aria-label="Jogar como ${esc(k.name)}">
         ${k.msgs ? `<span class="msg-badge" aria-label="Recado novo">${im('bell')}</span>` : ''}${im(k.avatar, 'art', 'fox')}<div class="plate"><div class="d stroke-sm">${esc(k.name)}</div><small>${k.adult ? '' : `${im('coin')}<b class="num">${num(k.coins)}</b><i class="dot"></i>`}${im('check')}<b class="num">${k.done}/${k.total}</b></small><div class="mini"><i style="width:${k.total ? k.done / k.total * 100 : 0}%"></i></div></div></button>`).join('')}</div>`
       : `<div class="empty">${im('people')}<p class="d">Peça para um adulto cadastrar os jogadores.</p></div>`}
@@ -1364,8 +1363,8 @@ async function viewKid(id) {
     app.innerHTML = `<div class="lobby">
       <div class="topbar"><div class="topbar-in"><button class="btn ghost round" id="back" aria-label="Trocar jogador">${SVG.back}</button>
         <span class="who-av" role="button" tabindex="0" aria-label="Trocar jogador" style="--c:${esc(d.kid.color)}">${im(d.kid.avatar, '', 'fox')}</span><span class="who d stroke-sm">${esc(d.kid.name.trim().split(/\s+/)[0])}</span>
-        <div class="pills">${d.kid.adult ? '' : `<div class="pill" id="coinPill" title="${d.pending_coins ? `${num(d.balance)} moedas, mais ${num(d.pending_coins)} esperando os pais aprovarem` : 'Moedas'}">${im('coin')}<b id="coinNum">${num(d.balance)}</b>${d.pending_coins ? `<span class="pend" aria-hidden="true">+<b id="coinWait">${num(d.pending_coins)}</b>${im('hourglass')}</span>` : ''}</div>`}</div>
-        ${soundBtn()}</div></div>
+        <div class="pills">${d.kid.adult ? '' : `<div class="pill-col"><div class="pill" id="coinPill" title="${d.pending_coins ? `${num(d.balance)} moedas, mais ${num(d.pending_coins)} esperando os pais aprovarem` : 'Moedas'}">${im('coin')}<b id="coinNum">${num(d.balance)}</b></div>${d.pending_coins ? `<small class="pend" aria-hidden="true">+<span id="coinWait">${num(d.pending_coins)}</span> ${im('hourglass')}</small>` : ''}</div>`}</div>
+        ${kidBtnHtml()}</div></div>
       ${d.kid.locked ? `<div class="lock-banner" role="status">${im('lock')}<span>Tempo de tela bloqueado pelos pais</span></div>` : ''}
       <div class="wrap ${first ? 'intro' : ''}"><div class="hud">
         <section class="stage" style="--c:${esc(d.kid.color)}"><div class="avatar">${im(d.kid.avatar, '', 'fox')}</div>
