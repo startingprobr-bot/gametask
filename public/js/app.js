@@ -1612,6 +1612,17 @@ function viewPin() {
 
 // ---------- Painel dos pais ----------
 let tab = 'pending';
+// Ícones de traço fino das abas do painel dos pais (o painel é ferramenta de adulto: sem os ícones 3D do jogo)
+const TAB_SVG = {
+  pending: '<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.8"/>',
+  kids: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 14.2c2.4.1 4.3 1.7 4.9 4.6"/>',
+  tasks: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/>',
+  rewards: '<rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12"/><path d="M12 8C10.5 4.5 6.5 4.5 6.5 6.8 6.5 8 9 8 12 8zM12 8c1.5-3.5 5.5-3.5 5.5-1.2C17.5 8 15 8 12 8z"/>',
+  wheels: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.6"/><path d="M12 3v7.4M4.2 16.5l6.4-3.7M19.8 16.5l-6.4-3.7"/>',
+  wallet: '<path d="M4 7.5A2.5 2.5 0 016.5 5H18v3"/><rect x="4" y="8" width="16" height="11" rx="2"/><circle cx="16" cy="13.5" r="1.2"/>',
+  settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+};
+const tabIcon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAB_SVG[k] || ''}</svg>`;
 const TABS = [['pending', 'check', 'Aprovar'], ['kids', 'people', 'Filhos'], ['tasks', 'clipboard', 'Tarefas'], ['rewards', 'gift', 'Prêmios'], ['wheels', 'party', 'Roletas'], ['wallet', 'moneybag', 'Carteira'], ['settings', 'gear', 'Ajustes']];
 const full = () => !!ME.actor?.full;
 const DAILY_TABS = ['pending', 'wallet', 'settings']; // quem só tem o dia a dia (ex.: babá)
@@ -1633,7 +1644,7 @@ async function viewAdmin() {
       ${plan}${ME.owner ? `<a class="btn ghost round" href="#/dono" aria-label="Painel do dono" title="Painel do dono">${im('chart')}</a>` : ''}
       <a class="btn ghost round help-q" href="${ORIGIN}/ajuda" target="_blank" rel="noopener" aria-label="Ajuda" title="Ajuda">?</a></div>
     ${offerFp ? `<div class="fp-offer">${SVG.finger}<span><b>Abrir o painel com a digital neste aparelho?</b> Mais rápido que digitar o PIN.</span><button class="btn green sm" id="fpOn">Ativar</button><button class="btn ghost sm" id="fpNo">Agora não</button></div>` : ''}
-    <nav class="tabs" aria-label="Seções">${tabs.map(([k, ic, l]) => `<button class="tab ${k === tab ? 'on' : ''}" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${im(ic)}${l}${k === 'pending' && pendingN ? `<span class="cnt">${pendingN}</span>` : ''}</button>`).join('')}</nav></header>
+    <nav class="tabs" aria-label="Seções">${tabs.map(([k, ic, l]) => `<button class="tab ${k === tab ? 'on' : ''}" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${tabIcon(k)}${l}${k === 'pending' && pendingN ? `<span class="cnt">${pendingN}</span>` : ''}</button>`).join('')}</nav></header>
     <main class="admin-body" id="pane"></main></div>`;
   $$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; sfx.tap(); withLoader(viewAdmin).catch(e => toast(e.message, true)); });
   $('.tab.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -1681,9 +1692,9 @@ async function adminPending(pane, refresh) {
   const item = (r) => `<div class="item pend-item"><div class="ic">${im(r.icon)}</div><div class="grow"><div class="t">${esc(r.title)}</div>
       <div class="s">${dayName(String(r.day).slice(0, 10))}${r.coins > 0 ? ` · ${pl(r.coins, 'moeda', 'moedas')}` : ''}</div></div>
       <div class="btns"><button class="btn ghost sm icon-only no-btn" data-no="${r.id}" aria-label="Rejeitar ${esc(r.title)}" title="Rejeitar">${SVG.x}</button><button class="btn green sm icon-only ok-btn" data-ok="${r.id}" aria-label="Aprovar ${esc(r.title)}" title="Aprovar">${SVG.check}</button></div></div>`;
-  pane.innerHTML = rows.length ? `${groups.length > 1 ? `<div class="pend-top"><span>${pl(rows.length, 'missão', 'missões')} de ${groups.length} filhos</span><button class="btn ghost sm" id="all">Aprovar todas</button></div>` : ''}
+  pane.innerHTML = rows.length ? `${groups.length > 1 ? `<div class="pend-top"><span>${pl(rows.length, 'missão', 'missões')} de ${groups.length} filhos</span><button class="btn green sm" id="all">Aprovar todas</button></div>` : ''}
     ${groups.map(g => `<section class="box pend-kid" style="--c:${esc(g.color || '#2a6cf0')}"><div class="box-h"><div class="pend-who"><span class="kid-av" style="background:${esc(g.color || '#2a6cf0')}33">${im(g.avatar, '', 'fox')}</span><h2 class="d">${esc(g.name)}</h2><span class="cnt">${g.rows.length}</span></div>
-      ${g.rows.length > 1 ? `<button class="btn green sm" data-kidall="${g.id}">Aprovar todas de ${esc(g.name)}</button>` : ''}</div>
+      ${g.rows.length > 1 ? `<button class="btn ${groups.length > 1 ? 'ghost' : 'green'} sm" data-kidall="${g.id}" aria-label="Aprovar todas de ${esc(g.name)}">Aprovar as ${g.rows.length}</button>` : ''}</div>
       <div class="list">${g.rows.map(item).join('')}</div></section>`).join('')}`
     : `<section class="box"><div class="box-h"><h2 class="d">Esperando aprovação</h2></div>${zero('party', 'Nada para aprovar agora.')}</section>`;
   const act = (url, ids, msg) => guard(async () => { await api('POST', url, { ids }); sfx.done(); toast(msg); refresh(); });
@@ -1817,7 +1828,7 @@ async function adminTasks(pane, refresh) {
     : `${dmy(t.date)}${t.repeat_weekly ? `, toda ${DAYN[new Date(t.date + 'T12:00:00').getDay()]}` : ''}`;
   const who = (t) => t.all_kids === 2 ? 'Toda a família' : t.all_kids ? 'Todos os filhos' : t.kid_ids.map(id => kids.find(k => k.id === id)?.name).filter(Boolean).join(', ') || 'Ninguém';
   // linha curta: quando (com o horário, se tiver) e moedas; na visão da família, para quem é (se não for de todos)
-  const line = (t) => [esc(when(t)) + (t.time ? ' · <b class="tm">' + esc(t.time) + '</b>' : ''), t.coins > 0 ? pl(t.coins, 'moeda', 'moedas') : '', +t.minutes > 0 ? `⏱ cronômetro de ${num(t.minutes)} min` : '', t.kid_made ? `Criada por ${esc(kids.find(k => k.id === t.kid_made)?.name || 'um filho')}` : !kid && t.all_kids !== 1 ? esc(who(t)) : ''].filter(Boolean).join(' · ');
+  const line = (t) => [esc(when(t)) + (t.time ? ' · <b class="tm">' + esc(t.time) + '</b>' : ''), t.coins > 0 ? pl(t.coins, 'moeda', 'moedas') : '', +t.minutes > 0 ? `cronômetro de ${num(t.minutes)} min` : '', t.kid_made ? `Criada por ${esc(kids.find(k => k.id === t.kid_made)?.name || 'um filho')}` : !kid && t.all_kids !== 1 ? esc(who(t)) : ''].filter(Boolean).join(' · ');
   const pen = (t) => `<button class="btn ghost sm icon-only" data-e="${t.id}" aria-label="Editar ${esc(t.title)}" title="Editar">${im('pencil')}</button>`;
   const plain = (t) => `<div class="item off"><div class="ic">${im(t.icon)}</div><div class="grow"><div class="t">${esc(t.title)}</div>
       <div class="s">${line(t)}</div></div><div class="btns">${pen(t)}</div></div>`;
@@ -2052,7 +2063,7 @@ async function adminRewards(pane, refresh) {
     ${kidsOnly.length > 1 ? `<label class="check" data-donate><input type="checkbox" name="donate" ${r.donate ? 'checked' : ''}>Permitir que as crianças doem minutos entre si</label>
       <p class="hint" data-donate>Aparece o botão <b>Doar</b> no cronômetro. Quem doa perde os minutos e o irmão ganha. Só dá para doar tempo já aprovado.</p>` : ''}
     ${kidsOnly.length > 1 || r.kid_id ? `<div class="field"><label for="rk">Para quem</label><select id="rk" name="kid_id"><option value="">Todos os filhos</option>${kidsOnly.map(k => `<option value="${k.id}" ${k.id === r.kid_id ? 'selected' : ''}>Só ${esc(k.name)}</option>`).join('')}</select>
-      <p class="hint">Só aquele filho vê e ganha esta recompensa, mesmo que as tarefas sejam de todos.</p></div>` : ''}
+      <p class="hint">Só aquele filho vê e ganha este prêmio, mesmo que as tarefas sejam de todos.</p></div>` : ''}
     ${myTasks.length ? `<div class="field" data-tasks><span class="lab">Missões que contam <button type="button" class="btn ghost sm" data-all>Marcar todas</button> <button type="button" class="btn ghost sm" data-none>Tirar todas</button></span>
       <div class="rw-tasks">${myTasks.map(t => `<label class="check"><input type="checkbox" name="tk" value="${t.id}" ${!r.id || t.reward_ids.includes(r.id) ? 'checked' : ''}>${esc(t.title)}</label>`).join('')}</div>
       <p class="hint">Tempo: o total do dia é dividido entre as missões marcadas. Meta: cada missão feita soma +1. Missões novas você liga na própria missão.</p></div>` : ''}

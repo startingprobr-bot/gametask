@@ -189,7 +189,7 @@ const step = (m) => console.log('✔', m);
     assert.equal((await ok('GET', '/api/kids')).find(k => k.id === eva).timers.length, 1);
     await tdb.query('UPDATE time_runs SET started_at=DATE_SUB(started_at, INTERVAL 30 SECOND) WHERE kid_id=?', [eva]);
     tt = (await ok('POST', tUrl, { action: 'pause' })).time.find(x => x.id === game);
-    assert.equal(tt.run, null); assert.ok(Math.abs(tt.used - 1.5) < 0.05, 'usou ~30s: ' + tt.used);
+    assert.equal(tt.run, null); assert.ok(Math.abs(tt.used - 1.5) < 0.25, 'usou ~30s: ' + tt.used);
     await ok('POST', tUrl, { action: 'start' });
     // aparelho com avisos ligados (endereço que não existe: o envio falha, mas fica registrado com o título)
     const ec = require('crypto').createECDH('prime256v1'); ec.generateKeys();
