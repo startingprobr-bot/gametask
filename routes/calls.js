@@ -53,6 +53,13 @@ router.get('/calls/incoming', wrap(async (req, res) => {
   res.json(rows.filter(c => c.to_ids.split(',').includes(String(mine.id))).map(c => ({ id: c.id, from: c.from_label })));
 }));
 
+// Avisa os aparelhos que estavam tocando que a ligação acabou (o app Android para o toque e fecha a tela)
+async function stopRinging(fid, c, skip) {
+  const ids = String(c.to_ids || '').split(',').map(Number).filter(id => id && id !== skip);
+  if (!ids.length) return;
+  const [rows] = await pool.query('SELECT token FROM fcm_tokens WHERE family_id=? AND id IN (?)', [fid, ids]).catch(() => [[]]);
+  rows.forEach(t => fcm.send(t.token, { type: 'call_end', call: c.id }).catch(() => {}));
+}
 async function own(req) {
   const [[c]] = await pool.query('SELECT * FROM calls WHERE id=? AND family_id=?', [req.params.id, req.fid]);
   if (c && c.status === 'ringing' && Date.now() - new Date(c.created_at).getTime() > RING_S * 1000) {
@@ -69,12 +76,15 @@ router.post('/calls/:id/accept', wrap(async (req, res) => {
   const mine = await me(req);
   const [r] = await pool.query("UPDATE calls SET status='accepted',answered_by=?,answered_at=NOW() WHERE id=? AND status='ringing'", [mine?.id || null, c.id]);
   if (!r.affectedRows) return res.status(409).json({ error: c.status === 'accepted' ? 'Outro aparelho já atendeu' : 'A ligação já terminou' });
+  stopRinging(req.fid, c, mine?.id); // os outros aparelhos que tocavam param
   res.json({ ok: true, from: c.from_label });
 }));
 router.post('/calls/:id/end', wrap(async (req, res) => {
   const c = await own(req); if (!c) return res.status(404).json({ error: 'Ligação não encontrada' });
   const st = req.body.reason === 'declined' && c.status === 'ringing' ? 'declined' : 'ended';
-  await pool.query("UPDATE calls SET status=?,ended_at=NOW() WHERE id=? AND status IN ('ringing','accepted')", [st, c.id]);
+  const [r] = await pool.query("UPDATE calls SET status=?,ended_at=NOW() WHERE id=? AND status='ringing'", [st, c.id]);
+  if (!r.affectedRows) await pool.query("UPDATE calls SET status='ended',ended_at=NOW() WHERE id=? AND status='accepted'", [c.id]);
+  else stopRinging(req.fid, c, (await me(req))?.id); // desligou antes de atenderem: os celulares param de tocar
   res.json({ ok: true });
 }));
 // Troca de oferta, resposta e caminhos de rede entre os dois lados

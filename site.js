@@ -4,12 +4,12 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { pool } = require('./db');
+const { wrap, sweep } = require('./util');
 const mail = require('./mail');
 const wapp = require('./whatsapp');
 
 const PUB = path.join(__dirname, 'public');
 const router = express.Router();
-const wrap = (fn) => (req, res) => fn(req, res).catch(e => { console.error(e); res.status(500).json({ error: 'Erro interno' }); });
 // endereço oficial (APP_URL em produção); sem ele, o endereço de quem pediu
 const site = (req) => (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
 const ver = (f) => crypto.createHash('sha1').update(fs.readFileSync(path.join(PUB, f))).digest('hex').slice(0, 10);
@@ -44,7 +44,7 @@ for (const [p, f] of Object.entries(PAGES)) router.get(p, page(f));
 router.get('/android', page('android.html'));
 
 router.get('/robots.txt', (req, res) => res.type('text/plain').send(
-  `User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /painel\nDisallow: /api/\n\nSitemap: ${site(req)}/sitemap.xml\n`));
+  `User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /api/\n\nSitemap: ${site(req)}/sitemap.xml\n`));
 
 router.get('/sitemap.xml', (req, res) => {
   const day = (f) => fs.statSync(path.join(PUB, f)).mtime.toISOString().slice(0, 10);
@@ -56,7 +56,7 @@ router.get('/sitemap.xml', (req, res) => {
 // ---------- Leads ----------
 // link que abre o WhatsApp com a mensagem pronta (a pessoa só aperta enviar)
 const waLink = (num, code) => `https://wa.me/${num}?text=${encodeURIComponent(`Oi! Quero meu quadro de tarefas. Código: ${code}`)}`;
-const hits = new Map();
+const hits = sweep(new Map());
 const tooMany = (ip) => { const now = Date.now(), r = (hits.get(ip) || []).filter(t => now - t < 60000); r.push(now); hits.set(ip, r); return r.length > 8; };
 const ICONS = new Set(fs.readdirSync(path.join(PUB, 'img/3d')).map(f => f.replace(/\.png$/, '')));
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);

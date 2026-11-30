@@ -5,10 +5,8 @@ const express = require('express');
 const wa = require('@simplewebauthn/server');
 const { pool } = require('./db');
 
-const PARENT_MIN = 30; // minutos do painel dos pais aberto
 const INVITE_DAYS = 7;
-const sha = (t) => crypto.createHash('sha256').update(String(t || '')).digest('hex');
-const wrap = (fn) => (req, res) => fn(req, res).catch(e => { console.error(e); res.status(500).json({ error: 'Erro interno' }); });
+const { wrap, sha, PARENT_MIN } = require('./util');
 const bool = (v) => (v ? 1 : 0);
 const ROLES = ['Pai', 'Mãe', 'Babá', 'Avó', 'Avô', 'Tia', 'Tio', 'Responsável'];
 const role = (r) => ROLES.includes(r) ? r : 'Responsável';
@@ -61,7 +59,7 @@ auth.post('/invite', wrap(async (req, res) => {
   if (!i) return res.status(400).json({ error: 'Este convite venceu ou já foi usado. Peça um novo.' });
   if (await emailTaken(email)) return res.status(409).json({ error: 'Este e-mail já tem conta no GameTask. Use outro.' });
   const [r] = await pool.query('INSERT INTO members (family_id,name,role,full_access,email,password_hash,pin_hash) VALUES (?,?,?,?,?,?,?)',
-    [i.family_id, name || i.name, i.role, i.full_access, email, bcrypt.hashSync(password, 10), bcrypt.hashSync(String(pin), 10)]);
+    [i.family_id, name || i.name, i.role, i.full_access, email, await bcrypt.hash(password, 10), await bcrypt.hash(String(pin), 10)]);
   await pool.query('DELETE FROM invites WHERE token_hash=?', [i.token_hash]);
   req.session = { fid: i.family_id, mid: r.insertId, parentUntil: Date.now() + PARENT_MIN * 60000, actor: r.insertId };
   res.json({ ok: true });
@@ -80,9 +78,9 @@ auth.post('/complete', wrap(async (req, res) => {
   }
   const [[f]] = fid ? await pool.query('SELECT id,setup_pending FROM families WHERE id=?', [fid]) : [[]];
   if (!f || !f.setup_pending) return res.status(400).json({ error: 'Este cadastro já foi finalizado. Entre com seu e-mail e senha.' });
-  await pool.query('UPDATE families SET password_hash=?, parent_pin_hash=?, setup_pending=0 WHERE id=?', [bcrypt.hashSync(password, 10), bcrypt.hashSync(String(pin), 10), f.id]);
+  await pool.query('UPDATE families SET password_hash=?, parent_pin_hash=?, setup_pending=0 WHERE id=?', [await bcrypt.hash(password, 10), await bcrypt.hash(String(pin), 10), f.id]);
   const mid = await principalId(f.id);
-  await pool.query("UPDATE members SET pin_hash=?, name=COALESCE(NULLIF(?,''),name) WHERE id=?", [bcrypt.hashSync(String(pin), 10), cleanName(req.body.my_name), mid]);
+  await pool.query("UPDATE members SET pin_hash=?, name=COALESCE(NULLIF(?,''),name) WHERE id=?", [await bcrypt.hash(String(pin), 10), cleanName(req.body.my_name), mid]);
   const fam = String(req.body.family_name || '').trim().slice(0, 80);
   if (fam) await pool.query('UPDATE families SET name=? WHERE id=?', [fam, f.id]);
   await pool.query('DELETE FROM password_resets WHERE family_id=?', [f.id]);
@@ -214,7 +212,7 @@ admin.delete('/members/:id', needFull, wrap(async (req, res) => {
 admin.put('/me/pin', wrap(async (req, res) => {
   const pin = String(req.body.pin || '');
   if (!/^\d{4,8}$/.test(pin)) return res.status(400).json({ error: 'PIN: 4 a 8 números' });
-  await pool.query('UPDATE members SET pin_hash=? WHERE id=?', [bcrypt.hashSync(pin, 10), req.actor.id]);
+  await pool.query('UPDATE members SET pin_hash=? WHERE id=?', [await bcrypt.hash(pin, 10), req.actor.id]);
   res.json({ ok: true });
 }));
 admin.get('/me/passkeys', wrap(async (req, res) => {

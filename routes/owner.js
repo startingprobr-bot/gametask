@@ -1,10 +1,9 @@
 // Painel do dono do sistema: assinaturas, faturamento, famílias e preços.
 const router = require('express').Router();
 const { pool, settings } = require('../db');
-const { today } = require('../util');
+const { today, wrap } = require('../util');
 const { access, isOwner } = require('../billing');
 
-const wrap = (fn) => (req, res) => fn(req, res).catch(e => { console.error(e); res.status(500).json({ error: 'Erro interno' }); });
 const r2 = (n) => Math.round((+n || 0) * 100) / 100;
 
 router.get('/summary', wrap(async (req, res) => {

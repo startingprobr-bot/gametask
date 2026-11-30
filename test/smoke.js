@@ -71,11 +71,11 @@ const step = (m) => console.log('✔', m);
   await new Promise(r => evoFake.listen(3197, '127.0.0.1', r));
   const srv = spawn('node', ['server.js'], { env: { ...process.env, DB_NAME: 'gametask_test', PORT, DATABASE_URL: '', OWNER_EMAILS: 'a@b.co', MP_ACCESS_TOKEN: 'tok', MP_PUBLIC_KEY: 'APP_USR-pub', MP_API: 'http://127.0.0.1:3198', EVOLUTION_URL: 'http://127.0.0.1:3197', EVOLUTION_KEY: 'evo-key', EVOLUTION_INSTANCE: 'gt', WHATSAPP_NUMBER: '5511999990000', WA_REPASSAR_URL: 'http://127.0.0.1:3197/n8n/', WA_FLOW_ANYTIME: '1', WA_FLOW_GAP_MS: '0', WA_FLOW_EVERY_MS: '300', APP_URL: '' }, stdio: 'inherit' });
   try {
-    for (let i = 0; i < 360; i++) { try { await fetch(BASE + '/api/auth/me'); break; } catch { await new Promise(r => setTimeout(r, 250)); } }
+    for (let i = 0; i < 1600; i++) { try { await fetch(BASE + '/api/auth/me'); break; } catch { await new Promise(r => setTimeout(r, 250)); } }
     { // os cenários de teste grátis abaixo precisam do teste ligado (o padrão agora é 0, com garantia)
       const sdb = await mysql.createConnection({ host: process.env.DB_HOST || '127.0.0.1', user: process.env.DB_USER || 'root', password: process.env.DB_PASS || '', database: 'gametask_test' });
       let g; // o servidor responde antes de terminar de preparar o banco: espera a linha aparecer
-      for (let i = 0; i < 80 && !g; i++) { try { [[g]] = await sdb.query("SELECT v FROM app_settings WHERE k='trial_days'"); } catch {} if (!g) await new Promise(r => setTimeout(r, 250)); }
+      for (let i = 0; i < 480 && !g; i++) { try { [[g]] = await sdb.query("SELECT v FROM app_settings WHERE k='trial_days'"); } catch {} if (!g) await new Promise(r => setTimeout(r, 250)); }
       assert.equal(g.v, '0');
       await sdb.query("UPDATE app_settings SET v='90' WHERE k='trial_days'"); await sdb.end();
     }
@@ -145,6 +145,13 @@ const step = (m) => console.log('✔', m);
     assert.equal((await api('POST', '/api/admin/payout', { kid_id: eva, coins: 99 })).status, 400);
     await ok('POST', '/api/admin/payout', { kid_id: eva });
     assert.equal((await ok('GET', `/api/kids/${eva}/home`)).balance, 0); step('pagamento abate saldo e valida limite');
+    // cinco pagamentos de 4 moedas ao mesmo tempo com 10 de saldo: só dois passam e o saldo nunca fica negativo
+    await ok('POST', '/api/admin/adjust', { kid_id: eva, amount: 10, note: 'teste' });
+    const race = await Promise.all([1, 2, 3, 4, 5].map(() => api('POST', '/api/admin/payout', { kid_id: eva, coins: 4 })));
+    assert.equal(race.filter(r => r.status === 200).length, 2);
+    assert.equal((await ok('GET', `/api/kids/${eva}/home`)).balance, 2);
+    await ok('POST', '/api/admin/payout', { kid_id: eva });
+    step('pagamentos simultâneos não passam do saldo');
 
     // entrega de meta (2 tarefas)
     await ok('POST', `/api/kids/${eva}/complete`, { task_id: ids[1] });
@@ -354,6 +361,47 @@ const step = (m) => console.log('✔', m);
     const zh = await ok('GET', `/api/kids/${zeId}/home`); assert.equal(zh.balance, zh0.balance + 50); assert.equal(zh.wheel.spun.coins, 50);
     step('roleta: prêmio em moedas cai direto na conta');
 
+    // roleta de ontem: terminou tudo à noite e foi dormir; gira de manhã (só a de ontem, uma vez)
+    {
+      const day = (await ok('GET', `/api/kids/${anaKid.id}/home`)).day;
+      const y = new Date(day + 'T12:00:00Z'); y.setUTCDate(y.getUTCDate() - 1); const yd = y.toISOString().slice(0, 10);
+      const wdb = await mysql.createConnection({ host: process.env.DB_HOST || '127.0.0.1', user: process.env.DB_USER || 'root', password: process.env.DB_PASS || '', database: 'gametask_test' });
+      await wdb.query('UPDATE completions SET day=? WHERE kid_id=? AND day=?', [yd, anaKid.id, day]);
+      await wdb.query('DELETE FROM wheel_spins WHERE kid_id=?', [anaKid.id]);
+      await wdb.end();
+      let aw = (await ok('GET', `/api/kids/${anaKid.id}/home`)).wheel;
+      assert.equal(aw.ready, true); assert.equal(aw.late, true); assert.equal(aw.day, yd);
+      await ok('POST', `/api/kids/${anaKid.id}/spin`, {});
+      aw = (await ok('GET', `/api/kids/${anaKid.id}/home`)).wheel;
+      assert.equal(aw.ready, false); assert.equal(aw.spun, null); // a de hoje ainda espera as missões de hoje
+      assert.equal((await api('POST', `/api/kids/${anaKid.id}/spin`, {})).status, 400);
+    }
+    step('roleta de ontem não vence: dá para girar no dia seguinte');
+
+    // missão criada pela própria criança: avulsa, sem moedas, feita na hora e não trava a roleta
+    assert.equal((await api('POST', `/api/kids/${anaKid.id}/tasks`, { title: '  ' })).status, 400);
+    assert.equal((await api('POST', `/api/kids/${anaKid.id}/tasks`, { title: 'Ontem', date: '2020-01-01' })).status, 400);
+    const own = (await ok('POST', `/api/kids/${anaKid.id}/tasks`, { title: 'Entregar o trabalho', time: '14:30', icon: 'books' })).id;
+    let oh = await ok('GET', `/api/kids/${anaKid.id}/home`);
+    const ownT = oh.tasks.find(t => t.id === own);
+    assert.ok(ownT.mine && ownT.coins === 0 && ownT.time === '14:30' && ownT.icon === 'books');
+    assert.ok(!(await ok('GET', `/api/kids/${eva}/home`)).tasks.some(t => t.id === own)); // só de quem criou
+    for (const tk of oh.tasks) if (tk.status === 'todo' && !tk.mine) await ok('POST', `/api/kids/${anaKid.id}/complete`, { task_id: tk.id });
+    oh = await ok('GET', `/api/kids/${anaKid.id}/home`);
+    assert.equal(oh.wheel.ready, true); assert.equal(oh.wheel.late, false); // a missão dela ainda aberta não trava a roleta
+    // criança (sem aprovação automática): a missão dela fica feita na hora, sem ir para a aprovação dos pais
+    const evaOwn = (await ok('POST', `/api/kids/${eva}/tasks`, { title: 'Estudar para a prova' })).id;
+    await ok('POST', `/api/kids/${eva}/complete`, { task_id: evaOwn });
+    const evh = await ok('GET', `/api/kids/${eva}/home`);
+    assert.equal(evh.tasks.find(t => t.id === evaOwn).status, 'approved');
+    assert.ok(!(await ok('GET', '/api/admin/pending')).some(p => p.title === 'Estudar para a prova'));
+    assert.equal((await api('DELETE', `/api/kids/${anaKid.id}/tasks/${gym}`)).status, 404); // tarefa dos pais não se apaga
+    const own2 = (await ok('POST', `/api/kids/${anaKid.id}/tasks`, { title: 'Encontro com o Pedro' })).id;
+    await ok('DELETE', `/api/kids/${anaKid.id}/tasks/${own2}`);
+    assert.ok(!(await ok('GET', `/api/kids/${anaKid.id}/home`)).tasks.some(t => t.id === own2));
+    assert.equal((await ok('GET', '/api/admin/tasks')).find(t => t.id === own).kid_made, anaKid.id);
+    step('criança cria a própria missão avulsa: sem moedas, feita na hora, não trava a roleta, apaga só as dela');
+
     // recompensa só para um filho: os outros não veem nem ganham
     const solo = (await ok('POST', '/api/admin/rewards', { title: 'Meta do Zé', kind: 'goal', goal_mode: 'coins', total_value: 100, kid_id: zeId })).id;
     assert.equal((await ok('GET', '/api/admin/rewards')).find(r => r.id === solo).kid_name, 'Zé');
@@ -515,6 +563,14 @@ const step = (m) => console.log('✔', m);
     assert.equal((await anaPh('GET', `/api/calls/${cid}`)).data.status, 'ended');
     assert.ok(Array.isArray((await tab('GET', '/api/calls/ice')).data));
     step('ligação da família: chamar, tocar, atender, trocar sinais e desligar');
+    // quem liga desiste antes de atenderem: a ligação acaba e para de tocar no outro aparelho
+    const cid2 = (await tab('POST', '/api/calls', { to: [anaDev.id], from: 'Eva' })).data.id;
+    assert.equal((await anaPh('GET', '/api/calls/incoming')).data[0].id, cid2);
+    await tab('POST', `/api/calls/${cid2}/end`);
+    assert.equal((await anaPh('GET', `/api/calls/${cid2}`)).data.status, 'ended');
+    assert.equal((await anaPh('GET', '/api/calls/incoming')).data.length, 0);
+    assert.equal((await anaPh('POST', `/api/calls/${cid2}/accept`)).status, 409);
+    step('ligação cancelada por quem ligou para de tocar');
     // o site precisa poder usar o microfone (ligação) e nada de câmera/localização
     const pp = (await fetch(BASE + '/app')).headers.get('permissions-policy') || '';
     assert.ok(/microphone=\(self\)/.test(pp) && /camera=\(\)/.test(pp), 'Permissions-Policy: ' + pp);

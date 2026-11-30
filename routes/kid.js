@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { pool } = require('../db');
-const { today, r2, taskOnDay } = require('../util');
-const { kidTasks, dayTasks, shares, balance, approve, ordered } = require('../lib');
+const { today, r2, taskOnDay, sweep } = require('../util');
+const { lock, kidTasks, dayTasks, shares, balance, approve, ordered } = require('../lib');
 const crypto = require('crypto');
 const { access } = require('../billing');
 const push = require('../push');
@@ -53,7 +53,9 @@ async function ownKid(req, res) {
   return k;
 }
 
-// Roleta do dia: libera quando todas as missões de hoje estão feitas; um giro por dia.
+// Roleta do dia: libera quando todas as missões do dia estão feitas; um giro por dia.
+// A roleta não girada de ontem continua valendo hoje (a criança terminou à noite e foi dormir).
+// As missões que a própria criança criou não contam para liberar a roleta.
 // Enquanto os pais não montam a roleta, valem os prêmios de exemplo.
 const WHEEL_SAMPLE = [['🤗', 'Abraço do pai'], ['🤗', 'Abraço da mãe'], ['🎮', '20 min de game'], ['🍦', 'Sorvete'], ['🎬', 'Escolher o filme'], ['🌙', 'Dormir mais tarde']]
   .map(([emoji, label]) => ({ emoji, label }));
@@ -61,27 +63,35 @@ async function wheelPrizes(fid) {
   const [prizes] = await pool.query('SELECT label,emoji,coins FROM wheel_prizes WHERE family_id=? ORDER BY sort,id', [fid]);
   return prizes.length >= 2 ? prizes : WHEEL_SAMPLE;
 }
+const allDone = (list) => { const l = list.filter(t => !t.mine); return l.length > 0 && l.every(t => t.status === 'approved' || t.status === 'pending'); };
+const shiftDay = (ymd, n) => { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// Situação das missões de um dia (para a roleta)
+async function dayList(fid, kidId, day) {
+  const tasks = await dayTasks(fid, kidId, day);
+  const [comps] = await pool.query('SELECT task_id,status FROM completions WHERE kid_id=? AND day=?', [kidId, day]);
+  const st = Object.fromEntries(comps.map(c => [c.task_id, c.status]));
+  return tasks.map(t => ({ status: st[t.id] || 'todo', mine: !!t.kid_made }));
+}
+// list = missões de hoje. Devolve { prizes, spun (giro de hoje), ready, day (dia da roleta liberada), late (é a de ontem) }
 async function wheelState(fid, kidId, day, list) {
   const prizes = await wheelPrizes(fid);
-  const [[s]] = await pool.query('SELECT label,emoji,coins FROM wheel_spins WHERE kid_id=? AND day=?', [kidId, day]);
-  const finished = list.length > 0 && list.every(t => t.status === 'approved' || t.status === 'pending');
-  return { prizes, spun: s || null, ready: finished && !s };
+  const y = shiftDay(day, -1);
+  const [spins] = await pool.query("SELECT DATE_FORMAT(day,'%Y-%m-%d') d,label,emoji,coins FROM wheel_spins WHERE kid_id=? AND day IN (?,?)", [kidId, day, y]);
+  const s = spins.find(x => x.d === day), sy = spins.find(x => x.d === y);
+  const spun = s ? { label: s.label, emoji: s.emoji, coins: s.coins } : null;
+  if (!sy && allDone(await dayList(fid, kidId, y))) return { prizes, spun, ready: true, day: y, late: true };
+  return { prizes, spun, ready: allDone(list) && !s, day, late: false };
 }
 router.post('/kids/:id/spin', async (req, res) => {
   const kid = await ownKid(req, res); if (!kid) return;
   const day = today();
-  const tasks = await dayTasks(req.fid, kid.id, day);
-  const [comps] = await pool.query('SELECT task_id,status FROM completions WHERE kid_id=? AND day=?', [kid.id, day]);
-  const st = Object.fromEntries(comps.map(c => [c.task_id, c.status]));
-  const w = await wheelState(req.fid, kid.id, day, tasks.map(t => ({ status: st[t.id] || 'todo' })));
-  if (!w) return res.status(400).json({ error: 'A roleta ainda não tem prêmios' });
-  if (w.spun) return res.status(400).json({ error: 'Você já girou hoje. Volte amanhã!' });
-  if (!w.ready) return res.status(400).json({ error: 'Termine todas as missões de hoje para girar' });
+  const w = await wheelState(req.fid, kid.id, day, await dayList(req.fid, kid.id, day));
+  if (!w.ready) return res.status(400).json({ error: w.spun ? 'Você já girou hoje. Volte amanhã!' : 'Termine todas as missões de hoje para girar' });
   const index = crypto.randomInt(w.prizes.length), p = w.prizes[index], coins = kid.adult ? 0 : +p.coins || 0;
-  const [r] = await pool.query('INSERT IGNORE INTO wheel_spins (family_id,kid_id,day,label,emoji,coins) VALUES (?,?,?,?,?,?)', [req.fid, kid.id, day, p.label, p.emoji, coins]);
+  const [r] = await pool.query('INSERT IGNORE INTO wheel_spins (family_id,kid_id,day,label,emoji,coins) VALUES (?,?,?,?,?,?)', [req.fid, kid.id, w.day, p.label, p.emoji, coins]);
   if (!r.affectedRows) return res.status(400).json({ error: 'Você já girou hoje. Volte amanhã!' });
   // moedas da roleta entram direto na conta, sem precisar de tarefa nem aprovação
-  if (coins > 0) await pool.query("INSERT INTO ledger (family_id,kid_id,kind,amount,day,note) VALUES (?,?,'coin',?,?,?)", [req.fid, kid.id, coins, day, ('Roleta do dia: ' + p.label).slice(0, 160)]);
+  if (coins > 0) await pool.query("INSERT INTO ledger (family_id,kid_id,kind,amount,day,note) VALUES (?,?,'coin',?,?,?)", [req.fid, kid.id, coins, day, ((w.late ? 'Roleta de ontem: ' : 'Roleta do dia: ') + p.label).slice(0, 160)]);
   res.json({ index, prize: p, prizes: w.prizes });
 });
 
@@ -95,7 +105,7 @@ router.get('/kids/:id/home', async (req, res) => {
   const st = Object.fromEntries(comps.map(c => [c.task_id, c.status]));
   const list = tasks.map(t => ({
     id: t.id, title: t.title, icon: t.icon, description: t.description, type: t.type,
-    time: t.time, until: t.until || null, late: t.type === 'one_off' && !t.repeat_weekly && t.date < day, coins: kid.adult ? 0 : t.coins, status: st[t.id] || 'todo', rewards: sh[t.id] || [], timer: tmr[t.id] || null,
+    time: t.time, until: t.until || null, late: t.type === 'one_off' && !t.repeat_weekly && t.date < day, coins: kid.adult ? 0 : t.coins, status: st[t.id] || 'todo', rewards: sh[t.id] || [], timer: tmr[t.id] || null, mine: t.kid_made === kid.id,
   }));
 
   // Tempo de tela de hoje (não acumula)
@@ -175,13 +185,13 @@ async function kidTime(fid, kid) {
   return timeState(fid, kid, day, rewards, pTime, relevant);
 }
 // PIN da criança (se os pais definiram): 5 erros por minuto e a criança espera
-const pinFails = new Map();
+const pinFails = sweep(new Map());
 async function kidPinOk(req, res, kid) {
   if (!kid.has_pin) return true;
   const now = Date.now(), tries = (pinFails.get(kid.id) || []).filter(t => now - t < 60000);
   if (tries.length >= 5) { res.status(429).json({ error: 'Muitas tentativas. Espere 1 minuto.', code: 'pin' }); return false; }
   const [[row]] = await pool.query('SELECT pin_hash FROM kids WHERE id=?', [kid.id]);
-  if (row?.pin_hash && require('bcryptjs').compareSync(String(req.body.pin || ''), row.pin_hash)) { pinFails.delete(kid.id); return true; }
+  if (row?.pin_hash && await require('bcryptjs').compare(String(req.body.pin || ''), row.pin_hash)) { pinFails.delete(kid.id); return true; }
   tries.push(now); pinFails.set(kid.id, tries);
   res.status(403).json({ error: req.body.pin ? 'PIN incorreto' : 'Digite o seu PIN', code: 'pin' });
   return false;
@@ -242,23 +252,28 @@ router.post('/kids/:id/donate', async (req, res) => {
   const [[rk]] = await pool.query('SELECT id,name,avatar FROM kids WHERE id=? AND family_id=? AND active=1 AND adult=0 AND id<>?', [to, req.fid, kid.id]);
   if (!rk) return res.status(404).json({ error: 'Escolha um irmão para receber' });
   if (!(await kidPinOk(req, res, kid))) return;
-  const mine = (await kidTime(req.fid, kid)).find(x => x.id === rid);
-  if (!mine) return res.status(404).json({ error: 'Recompensa não encontrada' });
-  if (mine.run !== null) return res.status(400).json({ error: 'Pause o cronômetro antes de doar' });
-  const can = Math.floor(Math.max(0, mine.earned - mine.used));
-  if (m > can) return res.status(400).json({ error: can ? `Você pode doar até ${can} min (o tempo que os pais já aprovaram)` : 'Você não tem tempo aprovado para doar' });
-  if (!(await kidTime(req.fid, { ...rk, adult: 0 })).some(x => x.id === rid)) return res.status(400).json({ error: `${rk.name} não tem esse tempo` });
-  const day = today();
-  await pool.query("INSERT INTO ledger (family_id,kid_id,kind,reward_id,amount,day,note) VALUES (?,?,'time',?,?,?,?),(?,?,'time',?,?,?,?)",
-    [req.fid, kid.id, rid, -m, day, `Doou ${m} min para ${rk.name}`, req.fid, rk.id, rid, m, day, `Ganhou ${m} min de ${kid.name}`]);
+  let time = null;
+  const bad = await lock('k' + kid.id, async () => {
+    const mine = (await kidTime(req.fid, kid)).find(x => x.id === rid);
+    if (!mine) return [404, 'Recompensa não encontrada'];
+    if (mine.run !== null) return [400, 'Pause o cronômetro antes de doar'];
+    const can = Math.floor(Math.max(0, mine.earned - mine.used));
+    if (m > can) return [400, can ? `Você pode doar até ${can} min (o tempo que os pais já aprovaram)` : 'Você não tem tempo aprovado para doar'];
+    if (!(await kidTime(req.fid, { ...rk, adult: 0 })).some(x => x.id === rid)) return [400, `${rk.name} não tem esse tempo`];
+    const day = today();
+    await pool.query("INSERT INTO ledger (family_id,kid_id,kind,reward_id,amount,day,note) VALUES (?,?,'time',?,?,?,?),(?,?,'time',?,?,?,?)",
+      [req.fid, kid.id, rid, -m, day, `Doou ${m} min para ${rk.name}`, req.fid, rk.id, rid, m, day, `Ganhou ${m} min de ${kid.name}`]);
+    time = await kidTime(req.fid, kid);
+  });
+  if (bad) return res.status(bad[0]).json({ error: bad[1] });
   if (access(req.family).plus) push.sendToFamily(req.fid, { skip: req.get('x-gt-dev') || '', title: `${kid.name} doou ${m} min para ${rk.name}`, body: rw.title, tag: 'donate' + Date.now() }, 'approvals').catch(() => {});
-  res.json({ ok: true, to: rk.name, minutes: m, time: await kidTime(req.fid, kid) });
+  res.json({ ok: true, to: rk.name, minutes: m, time });
 });
 
 // Marca a missão como feita. Devolve true se acabou de ser marcada.
 async function completeTask(req, kid, task, day) {
-  // adulto: fica feito na hora, sem ganhos e sem pedir aprovação
-  if (kid.adult) {
+  // adulto, ou missão que a própria criança criou: fica feita na hora, sem ganhos e sem pedir aprovação
+  if (kid.adult || task.kid_made === kid.id) {
     const [r] = await pool.query("INSERT IGNORE INTO completions (family_id,task_id,kid_id,day,status,decided_at) VALUES (?,?,?,?,'approved',NOW())", [req.fid, task.id, kid.id, day]);
     return !!r.affectedRows;
   }
@@ -271,6 +286,33 @@ async function completeTask(req, kid, task, day) {
   }
   return !!r.affectedRows;
 }
+// Missões avulsas que a própria criança cria (trabalho da escola, encontro…): só o dia e, se quiser, o horário.
+// Não valem moedas nem tempo (quem dá prêmio são os pais). Ficam na lista até ela marcar como feita.
+const KID_ICONS = new Set(['star', 'books', 'notebook', 'pencil', 'backpack', 'people', 'soccer', 'calendar', 'gift', 'music', 'phone', 'house']);
+router.post('/kids/:id/tasks', async (req, res) => {
+  const kid = await ownKid(req, res); if (!kid) return;
+  const title = String(req.body.title || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (!title) return res.status(400).json({ error: 'Escreva o que você vai fazer' });
+  const day = today(), date = String(req.body.date || day);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < day || date > shiftDay(day, 90)) return res.status(400).json({ error: 'Escolha um dia de hoje até 3 meses para frente' });
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(req.body.time || '') ? req.body.time : null;
+  const icon = KID_ICONS.has(req.body.icon) ? req.body.icon : 'star';
+  const [[n]] = await pool.query('SELECT COUNT(*) n FROM tasks WHERE family_id=? AND kid_made=? AND active=1', [req.fid, kid.id]);
+  if (n.n >= 30) return res.status(400).json({ error: 'Você já tem 30 missões suas. Termine algumas antes de criar mais.' });
+  const [r] = await pool.query("INSERT INTO tasks (family_id,title,icon,type,date,time,coins,all_kids,active,carry,kid_made) VALUES (?,?,?,'one_off',?,?,0,0,1,1,?)",
+    [req.fid, title, icon, date, time, kid.id]);
+  await pool.query('INSERT INTO task_kids (task_id,kid_id) VALUES (?,?)', [r.insertId, kid.id]);
+  res.json({ ok: true, id: r.insertId });
+});
+router.delete('/kids/:id/tasks/:taskId', async (req, res) => {
+  const kid = await ownKid(req, res); if (!kid) return;
+  const [[t]] = await pool.query('SELECT id FROM tasks WHERE id=? AND family_id=? AND kid_made=?', [req.params.taskId, req.fid, kid.id]);
+  if (!t) return res.status(404).json({ error: 'Só dá para apagar as missões que você criou' });
+  const [[c]] = await pool.query('SELECT COUNT(*) n FROM completions WHERE task_id=?', [t.id]);
+  if (c.n) await pool.query('UPDATE tasks SET active=0 WHERE id=?', [t.id]);
+  else { for (const x of ['task_kids', 'task_order']) await pool.query(`DELETE FROM ${x} WHERE task_id=?`, [t.id]); await pool.query('DELETE FROM tasks WHERE id=?', [t.id]); }
+  res.json({ ok: true });
+});
 router.post('/kids/:id/complete', async (req, res) => {
   const kid = await ownKid(req, res); if (!kid) return;
   const day = today();
@@ -421,13 +463,13 @@ router.post('/kids/:id/fix/:sid/spin', async (req, res) => {
 router.delete('/kids/:id/complete/:taskId', async (req, res) => {
   const kid = await ownKid(req, res); if (!kid) return;
   // missão de tempo: só desfaz com o PIN da criança (senão um irmão apaga o tempo feito); sem PIN, só os pais, no painel
-  const [[tk]] = await pool.query('SELECT minutes FROM tasks WHERE id=? AND family_id=?', [req.params.taskId, req.fid]);
+  const [[tk]] = await pool.query('SELECT minutes,kid_made FROM tasks WHERE id=? AND family_id=?', [req.params.taskId, req.fid]);
   if (+tk?.minutes > 0 && !kid.adult) {
     if (!kid.has_pin) return res.status(403).json({ error: 'Essa missão de tempo só os pais desfazem, na área dos pais.', code: 'parents' });
     if (!await kidPinOk(req, res, kid)) return;
   }
   await pool.query(`DELETE FROM completions WHERE kid_id=? AND task_id=? AND day=? AND (status='pending' OR ?) AND family_id=?`,
-    [kid.id, req.params.taskId, today(), kid.adult ? 1 : 0, req.fid]);
+    [kid.id, req.params.taskId, today(), kid.adult || tk?.kid_made === kid.id ? 1 : 0, req.fid]);
   const [[left]] = await pool.query('SELECT COUNT(*) n FROM completions WHERE kid_id=? AND task_id=? AND day=?', [kid.id, req.params.taskId, today()]);
   if (!left.n) await pool.query('DELETE FROM task_runs WHERE kid_id=? AND task_id=? AND day=?', [kid.id, req.params.taskId, today()]);
   res.json({ ok: true });

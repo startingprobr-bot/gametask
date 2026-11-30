@@ -162,6 +162,7 @@ const COLUMNS = [
   ['wheel_spins', 'coins', 'INT NOT NULL DEFAULT 0'],
   ['rewards', 'kid_id', 'INT NULL'],
   ['tasks', 'minutes', 'INT NOT NULL DEFAULT 0'],
+  ['tasks', 'kid_made', 'INT NULL'],                      // missão avulsa criada pela própria criança (id dela)
   ['payments', 'coupon', 'VARCHAR(30) NULL'],
   ['leads', 'code', 'VARCHAR(12) NULL'],                 // código da mensagem pronta do WhatsApp (GT-XXXX)
   ['leads', 'wa_confirmed_at', 'TIMESTAMP NULL'],        // a pessoa mandou o código pelo WhatsApp (número confirmado)

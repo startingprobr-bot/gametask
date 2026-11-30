@@ -2,7 +2,9 @@ package br.com.startingpro.gametask;
 
 import android.app.Activity;
 import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -38,6 +40,9 @@ public class CallActivity extends Activity {
         getWindow().setStatusBarColor(Color.parseColor("#2fb35a"));
         getWindow().setNavigationBarColor(Color.parseColor("#0f5e33"));
         String call = getIntent().getStringExtra("call"), title = getIntent().getStringExtra("title");
+        // o toque parou (quem ligou desligou, outro aparelho atendeu ou passou o tempo): a tela fecha junto
+        IntentFilter f = new IntentFilter(AlarmActivity.CLOSE);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(closer, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(closer, f);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -81,6 +86,15 @@ public class CallActivity extends Activity {
             finish();
         });
         setContentView(root);
+    }
+
+    private final BroadcastReceiver closer = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { finish(); }
+    };
+    @Override
+    protected void onDestroy() {
+        try { unregisterReceiver(closer); } catch (Exception ignored) { }
+        super.onDestroy();
     }
 
     // o site pergunta ao app ao abrir: atender esta ligação ou avisar que foi recusada

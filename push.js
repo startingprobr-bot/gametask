@@ -149,8 +149,9 @@ async function timeUp(fid, kid, reward, ts) {
 
 function start() {
   init().then(() => {
-    const run = () => tick().catch(e => console.error('avisos', e.message));
-    run(); setInterval(run, 30000);
+    // Só agenda a próxima rodada quando a anterior termina: nunca duas rodadas ao mesmo tempo.
+    const run = () => tick().catch(e => console.error('avisos', e.message)).finally(() => setTimeout(run, 30000));
+    run();
   }).catch(e => console.error('push init', e.message));
 }
 

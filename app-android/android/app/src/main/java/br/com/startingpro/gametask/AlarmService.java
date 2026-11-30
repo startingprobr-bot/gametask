@@ -36,6 +36,8 @@ public class AlarmService extends Service {
     private boolean endAlarm, once;
     private String mode = "sound";
     private boolean on;
+    // ligação tocando agora neste aparelho (para parar quando quem ligou desligar ou outro aparelho atender)
+    static volatile String ringingCall;
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -45,6 +47,7 @@ public class AlarmService extends Service {
 
         channel();
         String call = intent != null ? intent.getStringExtra("call") : null;
+        ringingCall = call;
         String dk = intent != null ? intent.getStringExtra("dk") : null;
         endAlarm = dk != null && dk.startsWith("tu"); // fim do tempo de tela: usa o som escolhido pela família
         // fim do tempo de tela ("tu") ou de missão ("tt"): toca e fala UMA vez e desliga sozinho.
@@ -142,6 +145,7 @@ public class AlarmService extends Service {
 
     @Override
     public void onDestroy() {
+        ringingCall = null;
         handler.removeCallbacksAndMessages(null);
         stopSound();
         sendBroadcast(new Intent(AlarmActivity.CLOSE).setPackage(getPackageName()));

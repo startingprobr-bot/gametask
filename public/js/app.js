@@ -5,6 +5,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const num = (n) => (Math.round((+n || 0) * 100) / 100).toLocaleString('pt-BR');
 const brl = (n) => (+n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const dmy = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
+// "1 moeda", "2 moedas"
+const pl = (n, one, many) => `${num(n)} ${Math.abs(+n) === 1 ? one : many}`;
 const app = $('#app');
 // App Android com o app guardado DENTRO do celular (abre em https://localhost): telas, ícones e fontes saem do aparelho
 // e só os dados (tarefas, moedas, cronômetros) vêm do site, pelo canal nativo do Android.
@@ -40,6 +42,9 @@ const LEGACY = { '🦊': 'fox', '🐱': 'cat', '🐶': 'dog', '🦄': 'unicorn',
 const slug = (v, fb = 'star') => KNOWN.has(v) ? v : (LEGACY[v] || fb);
 const im = (v, cls = '', fb) => `<img src="/img/3d/${slug(v, fb)}.png" alt="" class="${cls}" decoding="async">`;
 const SVG = {
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   phone: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.6a1 1 0 01-.25 1z"/></svg>',
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>',
   mega: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4a1 1 0 001 1h2l7 4V5L6 9H4a1 1 0 00-1 1z" fill="currentColor" fill-opacity=".15"/><path d="M16.5 8.5a5 5 0 010 7"/><path d="M19.5 6a8.5 8.5 0 010 12"/><path d="M7 15l1.2 4.5"/></svg>',
@@ -437,7 +442,7 @@ async function nativeAlarmBox(box) {
     ${row(st.battery, 'Funcionar com o app fechado (bateria sem restrição)', '<button class="btn sm" data-nat="battery">Liberar</button>')}
     ${st.xiaomi ? `<div class="nat-row">${im('phone')}<span class="grow"><b>Xiaomi:</b> ligue o GameTask em <b>Início automático</b>, senão o alarme só toca com o app aberto.</span><button class="btn sm" data-nat="autostart">Abrir</button></div>` : ''}
     <div class="actions"><button class="btn green sm" id="natTest">Testar alarme (toca em 10 s)</button><button class="btn ghost sm" id="natWiz">Passo a passo</button></div>
-    <p class="hint">${st.scheduled} alarme(s) marcado(s) para os próximos 7 dias.</p>`;
+    <p class="hint">${st.scheduled === 1 ? '1 alarme marcado' : `${st.scheduled} alarmes marcados`} para os próximos 7 dias.</p>`;
   $$('[data-nat]', box).forEach(b => b.onclick = guard(async () => {
     if (b.dataset.nat === 'notif') await GtAlarm.askNotifications(); else await GtAlarm.openSettings({ what: b.dataset.nat });
     setTimeout(() => nativeAlarmBox(box).catch(() => {}), 800);
@@ -1003,7 +1008,7 @@ let installEv = null;
 const inApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const onIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv = e; setTimeout(installBanner, 2500); });
-addEventListener('appinstalled', () => { $('.install')?.remove(); toast('GameTask instalado!'); });
+addEventListener('appinstalled', () => { $('.install')?.remove(); document.body.classList.remove('has-install'); toast('GameTask instalado!'); });
 function installBanner() {
   if (inApp() || $('.install')) return;
   const snKey = 'gt-install-later';
@@ -1013,12 +1018,14 @@ function installBanner() {
   if ($('.sheet-bg,.burst')) return setTimeout(installBanner, 8000);
   const d = document.createElement('div'); d.className = 'install'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Instalar o GameTask');
   d.innerHTML = `<img src="/icons/icon-192.png" alt="" class="install-ic"><div class="grow"><b>Instale o GameTask</b>
-    <span>${installEv ? 'Abre como um app, em tela cheia, direto da tela inicial.' : 'Toque em <b>Compartilhar</b> <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg> e depois em <b>Adicionar à Tela de Início</b>.'}</span></div>
+    <span>${installEv ? 'Abre em tela cheia.' : 'Toque em <b>Compartilhar</b> <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg> e depois em <b>Adicionar à Tela de Início</b>.'}</span></div>
     ${installEv ? '<button class="btn green sm" data-in>Instalar</button>' : ''}<button class="install-x" data-later aria-label="Agora não">✕</button>`;
-  document.body.append(d);
-  $('[data-later]', d).onclick = () => { store.set(snKey, String(Date.now() + 5 * 864e5)); d.remove(); };
+  // a página ganha espaço embaixo enquanto o aviso aparece: ele não cobre o último filho nem o botão dos pais
+  const off = () => { d.remove(); document.body.classList.remove('has-install'); };
+  document.body.append(d); document.body.classList.add('has-install');
+  $('[data-later]', d).onclick = () => { store.set(snKey, String(Date.now() + 5 * 864e5)); off(); };
   const b = $('[data-in]', d);
-  if (b) b.onclick = async () => { d.remove(); installEv.prompt(); const r = await installEv.userChoice.catch(() => null); installEv = null; if (r?.outcome !== 'accepted') store.set(snKey, String(Date.now() + 5 * 864e5)); };
+  if (b) b.onclick = async () => { off(); installEv.prompt(); const r = await installEv.userChoice.catch(() => null); installEv = null; if (r?.outcome !== 'accepted') store.set(snKey, String(Date.now() + 5 * 864e5)); };
 }
 if (onIOS) setTimeout(installBanner, 3000);
 
@@ -1315,7 +1322,6 @@ async function viewKid(id) {
   };
 
   const render = (d) => {
-    const coins = d.balance + d.pending_coins;
     const todo = d.tasks.filter(t => !doneLike(t.status)), finished = d.tasks.filter(t => doneLike(t.status));
     const done = d.total - todo.length;
     const order = (t) => doneLike(t.status) ? 0 : 1;
@@ -1337,18 +1343,19 @@ async function viewKid(id) {
       const chips = [
         t.late && !doneLike(t.status) ? `<span class="chip late">Ficou de ontem</span>` : '',
         t.time ? `<span class="chip hour">${esc(t.time)}</span>` : '',
+        t.mine ? `<span class="chip mine">${im('pencil')}Sua</span>` : '',
         t.timer ? `<span class="chip time">${im('stopwatch')}${Math.round(t.timer.minutes)}min</span>` : '',
         t.coins > 0 ? `<span class="chip">${im('coin')}${num(t.coins)}</span>` : '',
-        ...t.rewards.map(r => r.kind === 'time' ? `<span class="chip time">${im(r.icon, '', 'game')}${Math.max(1, Math.round(r.value))}${esc(r.unit)}</span>` : `<span class="chip goal">${im(r.icon, '', 'trophy')}1</span>`),
+        ...t.rewards.filter(r => r.kind === 'time').map(r => `<span class="chip time">${im(r.icon, '', 'game')}${Math.max(1, Math.round(r.value))}${esc(r.unit)}</span>`),
       ].join('');
       const tm = t.timer, trun = tm && running(tm), tkey = `${d.kid.id}:t${t.id}`;
-      const act = t.status === 'todo' && tm ? `<button class="btn ${trun ? '' : 'green'} go tgo ${trun ? 'on' : ''}" data-tt="${t.id}" aria-label="${trun ? 'Pausar' : 'Começar'} o cronômetro">${trun ? SVG.pause : SVG.play}<span>${trun ? 'Pausar' : tm.left * 60 < tm.minutes * 60 - 1 ? 'Continuar' : 'Começar'}</span><b class="num" ${trun ? `data-clock="${tkey}"` : ''}>${mmss(trun ? clockLeft(d.kid.id, { id: t.id, ...tm }, 't') : tm.left * 60)}</b></button>`
-        : t.status === 'todo' ? `<button class="btn green go" data-do="${t.id}">Concluí!</button>`
-        : doneLike(t.status) ? `<span class="status ok">${im('check')}Feito!</span>${(t.status === 'pending' || d.kid.adult) && !(t.timer && !d.kid.adult && !d.kid.has_pin) ? `<button class="link" data-undo="${t.id}">Desfazer</button>` : ''}`
+      const act = t.status === 'todo' && tm ? `<button class="btn ${trun ? '' : 'green'} go tgo ${trun ? 'on' : ''}" data-tt="${t.id}" aria-label="${trun ? 'Pausar' : 'Começar'} o cronômetro">${trun ? SVG.pause : SVG.play}<span class="tgo-w">${trun ? 'Pausar' : tm.left * 60 < tm.minutes * 60 - 1 ? 'Continuar' : 'Começar'}</span><b class="num" ${trun ? `data-clock="${tkey}"` : ''}>${mmss(trun ? clockLeft(d.kid.id, { id: t.id, ...tm }, 't') : tm.left * 60)}</b></button>`
+        : t.status === 'todo' ? `<button class="btn green go ok-btn" data-do="${t.id}" aria-label="Concluí: ${esc(t.title)}" title="Concluí!">${SVG.check}</button>`
+        : doneLike(t.status) ? `<span class="status ok">${im('check')}Feito!</span>${(t.status === 'pending' || d.kid.adult || t.mine) && !(t.timer && !d.kid.adult && !d.kid.has_pin) ? `<button class="link" data-undo="${t.id}">Desfazer</button>` : ''}`
         : `<span class="status no">${im('cross')}Refazer</span>`;
       return `<article class="mission ${doneLike(t.status) ? 'done' : t.status === 'rejected' ? 'rejected' : ''}" data-m="${t.id}" style="animation-delay:${i * 45}ms">
         <div class="info"><span class="tile" data-tile="${t.id}">${im(t.icon)}</span><div class="ttl" data-say="${t.id}" role="button" tabindex="0" aria-label="${esc(t.title)}. Toque para ouvir"><span class="tt">${esc(t.title)}</span></div>${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}<div class="chips">${chips}</div></div>
-        <div class="act">${act}</div></article>`;
+        <div class="act">${act}${t.mine && t.status === 'todo' ? `<button type="button" class="link mine-del" data-delmine="${t.id}">Apagar</button>` : ''}</div></article>`;
     };
     const head = todo.length ? (todo.length === 1 ? 'Falta 1!' : `Faltam ${todo.length}!`) : d.total ? 'Tudo feito!' : 'Dia livre!';
     const sub = todo.length && canWin > 0 ? `${im('coin')}<span>Ainda dá para ganhar <b>+${num(canWin)}</b> moedas hoje</span>`
@@ -1356,8 +1363,8 @@ async function viewKid(id) {
       : d.total ? `${im('party')}<span>Mandou muito bem hoje!</span>` : `${im('party')}<span>Nenhuma missão hoje. Aproveite!</span>`;
     app.innerHTML = `<div class="lobby">
       <div class="topbar"><div class="topbar-in"><button class="btn ghost round" id="back" aria-label="Trocar jogador">${SVG.back}</button>
-        <span class="who-av" style="--c:${esc(d.kid.color)}">${im(d.kid.avatar, '', 'fox')}</span><span class="who d stroke-sm">${esc(d.kid.name)}</span>
-        <div class="pills">${d.kid.adult ? '' : `<div class="pill" id="coinPill" title="Moedas">${im('coin')}<b id="coinNum">${num(coins)}</b></div>`}</div>
+        <span class="who-av" role="button" tabindex="0" aria-label="Trocar jogador" style="--c:${esc(d.kid.color)}">${im(d.kid.avatar, '', 'fox')}</span><span class="who d stroke-sm">${esc(d.kid.name.trim().split(/\s+/)[0])}</span>
+        <div class="pills">${d.kid.adult ? '' : `<div class="pill" id="coinPill" title="${d.pending_coins ? `${num(d.balance)} moedas, mais ${num(d.pending_coins)} esperando os pais aprovarem` : 'Moedas'}">${im('coin')}<b id="coinNum">${num(d.balance)}</b>${d.pending_coins ? `<span class="pend" aria-hidden="true">+<b id="coinWait">${num(d.pending_coins)}</b>${im('hourglass')}</span>` : ''}</div>`}</div>
         ${soundBtn()}</div></div>
       ${d.kid.locked ? `<div class="lock-banner" role="status">${im('lock')}<span>Tempo de tela bloqueado pelos pais</span></div>` : ''}
       <div class="wrap ${first ? 'intro' : ''}"><div class="hud">
@@ -1366,9 +1373,9 @@ async function viewKid(id) {
           <div class="xp"><div class="xp-head"><span>Missões de hoje</span><span class="num">${done} de ${d.total}</span></div><div class="segs">${segs}</div></div>
         </section>
         ${d.time.length || d.goals.length ? `<section class="panel">${d.time.map(timeMeter).join('')}${d.time.length && d.goals.length ? '<div class="gap"></div>' : ''}${d.goals.map(goalRoad).join('')}</section>` : ''}</div>
-        ${!d.wheel ? '' : d.wheel.ready ? `<button type="button" class="wheel-cta" id="wheelGo"><i class="wi"></i><span><b>Roleta liberada!</b><span>Gire e ganhe uma surpresa</span></span></button>`
+        ${!d.wheel ? '' : d.wheel.ready ? `<button type="button" class="wheel-cta" id="wheelGo"><i class="wi"></i><span><b>${d.wheel.late ? 'Roleta de ontem liberada!' : 'Roleta liberada!'}</b><span>${d.wheel.late ? 'Você terminou tudo ontem. Gire agora!' : 'Gire e ganhe uma surpresa'}</span></span></button>`
           : d.wheel.spun ? `<div class="wheel-won">${im('gift')}<span>Prêmio de hoje: <b>${esc(d.wheel.spun.emoji || '')} ${esc(d.wheel.spun.label)}</b></span></div>` : ''}
-        <div class="section-h"><h2 class="d stroke-sm">Missões</h2></div>
+        <div class="section-h"><h2 class="d stroke-sm">Missões</h2><button type="button" class="btn round add-mine" id="addMine" aria-label="Criar uma missão sua" title="Criar uma missão sua">${SVG.plus}</button></div>
         ${!d.tasks.length ? `<div class="empty">${im('party')}<p class="d stroke-sm">Nenhuma missão hoje. Aproveite!</p></div>`
           : todo.length ? `<div class="missions">${todo.map(mission).join('')}</div>` : `<div class="all-done">${im('trophy')}<b class="d stroke-sm">Todas as missões feitas!</b></div>`}
         ${finished.length ? `<details class="done-list" ${showDone ? 'open' : ''}><summary>${im('check')}<span>Feitas</span><b class="num">${finished.length}</b><i class="chev" aria-hidden="true"></i></summary>
@@ -1377,11 +1384,15 @@ async function viewKid(id) {
     wireSound();
     $('.done-list')?.addEventListener('toggle', (e) => { showDone = e.target.open; sfx.tap(); });
     $('#back').onclick = () => { sfx.tap(); location.hash = '#/'; };
-    $('.who-av').onclick = () => say(d.kid.name); // toque no personagem: fala o nome
+    $('.who-av').onclick = () => { sfx.tap(); location.hash = '#/'; }; // toque no personagem: volta para escolher o jogador
     const spinIt = (w, celebrate) => openWheel({ ...bonusWheel(id, w), celebrate, done: () => load().catch(() => {}) });
     if (d.messages?.length) checkMessages();
     else if (d.fix?.length && !$('.sheet-bg,.burst')) openWheel({ ...(d.fix[0].kind === 'free' ? freeWheel : fixWheel)(d.fix[0], () => api('POST', `/kids/${id}/fix/${d.fix[0].id}/spin`, {})), done: () => load().catch(() => {}) });
     if ($('#wheelGo')) $('#wheelGo').onclick = () => { sfx.tap(); spinIt(d.wheel); };
+    $('#addMine').onclick = () => { sfx.tap(); newMine(d, id, load); };
+    $$('[data-delmine]').forEach(b => b.onclick = guard(async () => {
+      sfx.tap(); await api('DELETE', `/kids/${id}/tasks/${b.dataset.delmine}`); toast('Missão apagada'); await load();
+    }));
     $$('[data-do]').forEach(b => b.onclick = guard(async () => {
       b.disabled = true;
       const r = b.getBoundingClientRect(); sparks(r.left + r.width / 2, r.top + r.height / 2); sfx.done();
@@ -1392,10 +1403,14 @@ async function viewKid(id) {
       if (!reduced && art) await art.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(48px) scale(.94)' }], { duration: 280, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }).finished;
       const nd = await load();
       $('.done-list summary')?.classList.add('bump');
-      const newCoins = nd.balance + nd.pending_coins;
-      if (!d.kid.adult) $('#coinNum').textContent = num(coins);
+      // a moeda voa até o saldo: as que esperam os pais sobem no "+N ⏳"; com aprovação automática, sobe o saldo
+      const waitEl = $('#coinWait'), toWait = !!waitEl && nd.pending_coins !== d.pending_coins;
+      if (!d.kid.adult) { $('#coinNum').textContent = num(d.balance); if (toWait) waitEl.textContent = num(d.pending_coins); }
       if (tile && !d.kid.adult) flyTo({ x: tile.left + tile.width / 2, y: tile.top + tile.height / 2 }, $('#coinPill'), t.coins > 0 ? 'coin' : 'glow', t.coins > 0 ? Math.min(8, 3 + Math.round(t.coins)) : 3);
-      if (!d.kid.adult) setTimeout(() => countUp($('#coinNum'), coins, newCoins), reduced ? 0 : 950);
+      if (!d.kid.adult) setTimeout(() => toWait ? countUp(waitEl, d.pending_coins, nd.pending_coins) : countUp($('#coinNum'), d.balance, nd.balance), reduced ? 0 : 950);
+      // a meta aparece agora: "+1 Parque de diversões"
+      const gl = t.rewards.filter(r => r.kind !== 'time');
+      if (gl.length && !last) setTimeout(() => toast(gl.map(r => `+1 ${r.title}`).join(' · ')), reduced ? 0 : 1100);
       if (last && (nd.wheel?.ready || !store.get(`gt-all-${id}-${d.day}`))) { store.set(`gt-all-${id}-${d.day}`, '1'); setTimeout(() => nd.wheel?.ready ? spinIt(nd.wheel, true) : burst('trophy', 'Dia completo!', `${d.kid.name}, você fez todas as missões de hoje!`, 'Oba!'), 1500); }
     }));
     $$('[data-timer]').forEach(b => b.onclick = () => { sfx.tap(); openTimer(+b.dataset.timer); });
@@ -1433,6 +1448,23 @@ async function viewKid(id) {
 }
 
 // ---------- Folha (formulário) ----------
+// Missão avulsa que a própria criança cria (trabalho da escola, encontro…): o quê, quando e, se quiser, o horário.
+const MINE_ICONS = ['star', 'books', 'notebook', 'pencil', 'backpack', 'people', 'soccer', 'calendar', 'gift', 'music', 'phone', 'house'];
+function newMine(d, kidId, reload) {
+  const dd = (n) => { const x = new Date(d.day + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const bg = sheet('Nova missão sua', `
+    ${iconName('mt', 'O que você vai fazer?', '<input id="mt" name="title" maxlength="80" placeholder="Ex.: Entregar trabalho" autocomplete="off" required>', MINE_ICONS, 'star')}
+    <div class="field"><label>Quando?</label>${seg('when', [['0', 'Hoje'], ['1', 'Amanhã'], ['x', 'Outro dia']], '0')}
+      <input type="date" name="date" aria-label="Dia" min="${dd(0)}" max="${dd(90)}" value="${dd(2)}" hidden></div>
+    <div class="field"><label for="mtm">Horário (se tiver)</label><input id="mtm" type="time" name="time"></div>
+    <p class="hint">Ela fica na sua lista até você marcar como feita. As missões que você cria não valem moedas.</p>`,
+    async (f) => {
+      const el = f.elements, w = el.when.value;
+      await api('POST', `/kids/${kidId}/tasks`, { title: el.title.value, icon: el.icon.value, date: w === 'x' ? el.date.value : dd(+w), time: el.time.value });
+      sfx.done(); toast('Missão criada!'); await reload();
+    }, { saveLabel: 'Criar missão' });
+  $$('[name=when]', bg).forEach(r => r.onchange = () => { $('[name=date]', bg).hidden = $('[name=when]:checked', bg).value !== 'x'; sfx.tap(); });
+}
 function sheet(title, body, onSave, { saveLabel = 'Salvar', danger } = {}) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   bg.innerHTML = `<form class="sheet" role="dialog" aria-label="${esc(title)}" novalidate><h2 class="d">${esc(title)}</h2>${body}
@@ -1612,6 +1644,7 @@ async function viewAdmin() {
   const fns = { pending: adminPending, kids: adminKids, tasks: adminTasks, rewards: adminRewards, wheels: adminWheels, wallet: adminWallet, settings: adminSettings };
   await (fns[tab] || (tab = 'pending', adminPending))($('#pane'), viewAdmin);
   adminShown = tab;
+  const hq = $('.help-q'); if (hq) hq.href = `${ORIGIN}/ajuda#${{ pending: 'aprovar', kids: 'filhos', tasks: 'missoes', rewards: 'premios', wheels: 'roletas', wallet: 'carteira', settings: 'responsaveis' }[tab] || ''}`;
   if (keepY) scrollTo(0, keepY);
 }
 const zero = (icon, text) => `<div class="zero">${im(icon)}<span>${text}</span></div>`;
@@ -1627,7 +1660,7 @@ function messageSheet(on, pre = []) {
     async (f) => {
       const devBox = $('[data-devs]', f), devices = devBox.hidden ? undefined : $$('[name=dev]:checked', f).map(x => x.value);
       const r = await api('POST', '/admin/messages', { text: f.text.value, kid_ids: $$('[name=to]:checked', f).map(x => +x.value), devices });
-      toast(r.sent ? `Recado enviado e tocou em ${r.sent} aparelho(s)` : 'Recado enviado. Aparece na tela do jogador.');
+      toast(r.sent ? `Recado enviado e tocou em ${pl(r.sent, 'aparelho', 'aparelhos')}` : 'Recado enviado. Aparece na tela do jogador.');
     }, { saveLabel: 'Enviar' });
   $$('[data-q]', bg).forEach(b => b.onclick = () => { bg.querySelector('#mt').value = b.dataset.q; sfx.tap(); });
   api('GET', '/admin/devices').then(list => {
@@ -1644,10 +1677,10 @@ async function adminPending(pane, refresh) {
   // separado por filho: um bloco para cada criança, com o personagem, quantas missões e "Aprovar todas de ..."
   const groups = [];
   for (const r of rows) { let g = groups.find(x => x.id === r.kid_id); if (!g) groups.push(g = { id: r.kid_id, name: r.kid, avatar: r.avatar, color: r.color, rows: [] }); g.rows.push(r); }
-  const item = (r) => `<div class="item"><div class="ic">${im(r.icon)}</div><div class="grow"><div class="t">${esc(r.title)}</div>
-      <div class="s">${dmy(r.day)}${r.coins > 0 ? ` · ${num(r.coins)} moedas` : ''}</div></div>
-      <div class="btns"><button class="btn green sm" data-ok="${r.id}">Aprovar</button><button class="btn ghost sm" data-no="${r.id}">Rejeitar</button></div></div>`;
-  pane.innerHTML = rows.length ? `${groups.length > 1 ? `<div class="pend-top"><span>${rows.length} missões de ${groups.length} filhos</span><button class="btn ghost sm" id="all">Aprovar todas</button></div>` : ''}
+  const item = (r) => `<div class="item pend-item"><div class="ic">${im(r.icon)}</div><div class="grow"><div class="t">${esc(r.title)}</div>
+      <div class="s">${dayName(String(r.day).slice(0, 10))}${r.coins > 0 ? ` · ${pl(r.coins, 'moeda', 'moedas')}` : ''}</div></div>
+      <div class="btns"><button class="btn ghost sm icon-only no-btn" data-no="${r.id}" aria-label="Rejeitar ${esc(r.title)}" title="Rejeitar">${SVG.x}</button><button class="btn green sm icon-only ok-btn" data-ok="${r.id}" aria-label="Aprovar ${esc(r.title)}" title="Aprovar">${SVG.check}</button></div></div>`;
+  pane.innerHTML = rows.length ? `${groups.length > 1 ? `<div class="pend-top"><span>${pl(rows.length, 'missão', 'missões')} de ${groups.length} filhos</span><button class="btn ghost sm" id="all">Aprovar todas</button></div>` : ''}
     ${groups.map(g => `<section class="box pend-kid" style="--c:${esc(g.color || '#2a6cf0')}"><div class="box-h"><div class="pend-who"><span class="kid-av" style="background:${esc(g.color || '#2a6cf0')}33">${im(g.avatar, '', 'fox')}</span><h2 class="d">${esc(g.name)}</h2><span class="cnt">${g.rows.length}</span></div>
       ${g.rows.length > 1 ? `<button class="btn green sm" data-kidall="${g.id}">Aprovar todas de ${esc(g.name)}</button>` : ''}</div>
       <div class="list">${g.rows.map(item).join('')}</div></section>`).join('')}`
@@ -1662,9 +1695,9 @@ async function adminPending(pane, refresh) {
 async function adminKids(pane, refresh) {
   const all = await api('GET', '/admin/kids'), kids = all.filter(k => !k.adult), adults = all.filter(k => k.adult);
   pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Filhos</h2><div class="btns">${NATIVE ? `<button class="btn ghost sm" id="callAny">${SVG.phone}Ligar</button>` : ''}${kids.filter(k => k.active).length > 1 ? `<button class="btn ghost sm" id="msgAll">${SVG.mega}Recado para todos</button>` : ''}<button class="btn green sm" id="new">Adicionar filho</button></div></div>
-    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><b>${esc(k.name)}</b>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
-      <div class="kid-act">${k.active ? `<button class="btn sm" data-msg="${k.id}">${SVG.mega}Recado</button>` : ''}<button class="btn ghost sm" data-e="${k.id}">${im('pencil')}Editar</button>
-        ${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} sm icon-only" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}</div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
+    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${esc(k.name)}</b>${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
+      <div class="kid-act">${k.active ? `<button class="btn ghost sm" data-msg="${k.id}">${SVG.mega}Recado</button>` : ''}<button class="btn ghost sm" data-e="${k.id}">${im('pencil')}Editar</button>
+        ${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} sm" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}${k.locked ? 'Liberar' : 'Bloquear'}</button>` : ''}</div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
     ${adults.length ? `<section class="box"><div class="box-h"><h2 class="d">Adultos no jogo</h2></div>
       <p class="lead">Pai, mãe ou outro responsável que faz a rotina junto, sem moedas. Quem sai do jogo continua com o acesso ao painel.</p>
       <div class="list">${adults.map(k => `<div class="item ${k.active ? '' : 'off'}"><div class="ic" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</div>
@@ -1783,7 +1816,7 @@ async function adminTasks(pane, refresh) {
     : `${dmy(t.date)}${t.repeat_weekly ? `, toda ${DAYN[new Date(t.date + 'T12:00:00').getDay()]}` : ''}`;
   const who = (t) => t.all_kids === 2 ? 'Toda a família' : t.all_kids ? 'Todos os filhos' : t.kid_ids.map(id => kids.find(k => k.id === id)?.name).filter(Boolean).join(', ') || 'Ninguém';
   // linha curta: quando (com o horário, se tiver) e moedas; na visão da família, para quem é (se não for de todos)
-  const line = (t) => [esc(when(t)) + (t.time ? ' · <b class="tm">' + esc(t.time) + '</b>' : ''), t.coins > 0 ? `${num(t.coins)} moedas` : '', !kid && t.all_kids !== 1 ? esc(who(t)) : ''].filter(Boolean).join(' · ');
+  const line = (t) => [esc(when(t)) + (t.time ? ' · <b class="tm">' + esc(t.time) + '</b>' : ''), t.coins > 0 ? pl(t.coins, 'moeda', 'moedas') : '', +t.minutes > 0 ? `⏱ cronômetro de ${num(t.minutes)} min` : '', t.kid_made ? `Criada por ${esc(kids.find(k => k.id === t.kid_made)?.name || 'um filho')}` : !kid && t.all_kids !== 1 ? esc(who(t)) : ''].filter(Boolean).join(' · ');
   const pen = (t) => `<button class="btn ghost sm icon-only" data-e="${t.id}" aria-label="Editar ${esc(t.title)}" title="Editar">${im('pencil')}</button>`;
   const plain = (t) => `<div class="item off"><div class="ic">${im(t.icon)}</div><div class="grow"><div class="t">${esc(t.title)}</div>
       <div class="s">${line(t)}</div></div><div class="btns">${pen(t)}</div></div>`;
@@ -1794,10 +1827,13 @@ async function adminTasks(pane, refresh) {
   const lead = !order.length ? '' : `Arraste <span class="grip-ic">${SVG.grip}</span> para mudar a ordem. Deslize para o lado para ${kid ? `tirar só de ${esc(kid.name)}` : 'apagar'}.${kid && ko.custom ? ` <button type="button" class="link" id="fam">Voltar para a ordem da família</button>` : ''}`;
   const catN = (await api('GET', '/admin/catalog')).tasks.filter(t => !t.have).length;
   pane.innerHTML = `<section class="box tasks-box"><div class="box-h"><h2 class="d">Tarefas</h2><div class="btns">${catN ? `<button class="btn ghost sm" id="cat">${im('sparkles')}Prontas (${catN})</button>` : ''}<button class="btn green sm" id="new">Nova tarefa</button></div></div>
-    <div class="kid-pick slim" role="group" aria-label="Ver tarefas de"><button type="button" class="kp" data-kid="all" aria-pressed="${taskKid === 'all'}">${im('people')}Família</button>${kidsOn.map(k => `<button type="button" class="kp" data-kid="${k.id}" aria-pressed="${k.id === taskKid}" style="--c:${esc(k.color)}">${im(k.avatar, '', 'fox')}${esc(k.name)}</button>`).join('')}</div>
+    <div class="kid-pick slim" role="group" aria-label="Ver tarefas de"><button type="button" class="kp" data-kid="all" aria-pressed="${taskKid === 'all'}">${im('people')}Família</button>${kidsOn.map(k => `<button type="button" class="kp" data-kid="${k.id}" aria-pressed="${k.id === taskKid}" style="--c:${esc(k.color)}" title="${esc(k.name)}">${im(k.avatar, '', 'fox')}${esc(k.name.trim().split(/\s+/)[0])}</button>`).join('')}</div>
     ${lead ? `<p class="hint tasks-hint">${lead}</p>` : ''}
     ${order.length ? `<div class="list" id="tl">${rows()}</div>` : zero('clipboard', kid ? `${esc(kid.name)} ainda não tem tarefas ativas.` : 'Crie a primeira tarefa da casa.')}
     ${off.length ? `<h3 class="sub-h">Inativas</h3><div class="list">${off.map(plain).join('')}</div>` : ''}</section>`;
+  // degradê na borda só quando há mais filhos escondidos para o lado; some ao chegar no fim
+  const kpk = $('.kid-pick.slim', pane);
+  if (kpk) { const edge = () => kpk.classList.toggle('more', kpk.scrollLeft + kpk.clientWidth < kpk.scrollWidth - 4); edge(); kpk.addEventListener('scroll', edge, { passive: true }); }
   $$('[data-kid]').forEach(b => b.onclick = () => { taskKid = b.dataset.kid === 'all' ? 'all' : +b.dataset.kid; sfx.tap(); adminTasks(pane, refresh).catch(e => toast(e.message, true)); });
   const fam = $('#fam'); if (fam) fam.onclick = guard(async () => { await api('DELETE', `/admin/kids/${kid.id}/order`); toast(`${kid.name} segue a ordem da família`); adminTasks(pane, refresh); });
   if ($('#tl')) sortable($('#tl'), guard(async (ids) => {
@@ -1859,7 +1895,7 @@ async function adminTasks(pane, refresh) {
     if (!free.length) return toast('Todas as tarefas do catálogo já estão na sua lista.');
     sheet('Tarefas prontas', `<p class="lead" style="margin-top:6px">Marque as que quer adicionar. Elas valem para todos os filhos e entram nas recompensas ativas (o tempo de tela se redivide).</p>
       ${catalogGrid(c.groups, free, new Set())}`,
-      async (f) => { const keys = $$('[name=ck]:checked', f).map(x => x.value); const r = await api('POST', '/admin/catalog', { keys }); toast(`${r.created} tarefa(s) adicionada(s)`); refresh(); }, { saveLabel: 'Adicionar' });
+      async (f) => { const keys = $$('[name=ck]:checked', f).map(x => x.value); const r = await api('POST', '/admin/catalog', { keys }); toast(r.created === 1 ? '1 tarefa adicionada' : `${r.created} tarefas adicionadas`); refresh(); }, { saveLabel: 'Adicionar' });
   });
   $$('[data-e]').forEach(b => b.onclick = () => { const t = tasks.find(x => x.id == b.dataset.e); wire(sheet('Editar tarefa', form(t), async (f) => { await api('PUT', '/admin/tasks/' + t.id, read(f)); refresh(); })); });
 }
@@ -2002,10 +2038,9 @@ async function adminRewards(pane, refresh) {
   const prog = (r) => wal.kids.map(k => ({ k, g: k.goals.find(g => g.id === r.id) })).filter(x => x.g);
   const myTasks = allTasks.filter(t => t.active);
   const kidsOnly = allKids.filter(k => k.active && !k.adult);
-  pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Prêmios e metas</h2><button class="btn green sm" id="new">Nova recompensa</button></div>
-    <p class="lead">Tempo de tela: o total do dia é dividido igualmente entre as tarefas ligadas a ele (20 min com 10 tarefas = 2 min cada). Metas contam missões ou moedas até serem alcançadas.</p>
+  pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Prêmios</h2><button class="btn green sm" id="new">Novo prêmio</button></div>
     ${rewards.length ? `<div class="list">${rewards.map(r => `<div class="item ${r.active ? '' : 'off'}"><div class="ic">${im(r.icon, '', 'game')}</div><div class="grow"><div class="t">${esc(r.title)}</div>
-      <div class="s">${r.kind === 'time' ? `${num(r.total_value)} ${esc(r.unit)} por dia · ${r.task_count} tarefa(s)${r.task_count ? ` · ${num(r.total_value / r.task_count)} ${esc(r.unit)} cada` : ''}` : `Meta: ${num(r.total_value)} ${r.goal_mode === 'coins' ? 'moedas' : 'missões'}`}${r.kid_id ? ` · <b>só para ${esc(r.kid_name || '?')}</b>` : ''}</div>
+      <div class="s">${r.kind === 'time' ? `${num(r.total_value)} ${esc(r.unit)} por dia · ${pl(r.task_count, 'tarefa', 'tarefas')}${r.task_count ? ` · ${num(r.total_value / r.task_count)} ${esc(r.unit)} cada` : ''}` : `Meta: ${num(r.total_value)} ${r.goal_mode === 'coins' ? 'moedas' : 'missões'}`}${r.kid_id ? ` · <b>só para ${esc(r.kid_name || '?')}</b>` : ''}</div>
       ${r.kind === 'goal' && r.active ? `<div class="gprog">${prog(r).map(({ k, g }) => `<div class="gp"><span class="gn">${esc(k.name)}</span><span class="bar"><i style="width:${Math.min(100, g.progress / g.target * 100).toFixed(1)}%"></i></span><span class="num">${num(g.progress)}/${num(g.target)}</span>${g.ready && full() ? `<button class="btn green sm" data-redeem="${k.id}:${r.id}">Entregar</button>` : ''}</div>`).join('')}</div>` : ''}</div>
       <div class="btns">${r.kind === 'time' && r.active && wal.kids.length ? `<button class="btn green sm" data-give="${r.id}">${im('gift')}Dar minutos</button><button class="btn ghost sm" data-use="${r.id}">${im('stopwatch')}Tempo usado</button>` : ''}<button class="btn ghost sm" data-e="${r.id}">Editar</button></div></div>`).join('')}</div>` : zero('gift', 'Crie tempo de videogame, YouTube ou uma meta como ir ao parque.')}</section>`;
   const form = (r = { title: '', icon: 'game', kind: 'time', unit: 'min', total_value: 20, goal_mode: 'tasks', active: 1 }) => `
@@ -2024,7 +2059,7 @@ async function adminRewards(pane, refresh) {
   const read = (f) => ({ donate: !!f.donate?.checked, task_ids: myTasks.length ? $$('[name=tk]:checked', f).map(x => +x.value) : undefined, title: f.title.value, icon: f.icon.value, kind: f.kind.value, goal_mode: f.goal_mode.value, total_value: f.total_value.value, active: f.active.checked, kid_id: f.kid_id ? +f.kid_id.value || null : null });
   const wire = (bg) => { const f = bg.querySelector('form'); const tk = $('[data-tasks]', f); if (tk) { $('[data-all]', tk).onclick = () => $$('[name=tk]', tk).forEach(x => { x.checked = true; }); $('[data-none]', tk).onclick = () => $$('[name=tk]', tk).forEach(x => { x.checked = false; }); }
     const u = () => { $('[data-show]', f).hidden = f.kind.value !== 'goal'; if (tk) tk.hidden = f.kind.value === 'goal' && f.goal_mode.value === 'coins'; $$('[data-donate]', f).forEach(e => { e.hidden = f.kind.value !== 'time' || !!+(f.kid_id?.value || 0); }); $('[data-lbl]', f).textContent = f.kind.value === 'goal' ? (f.goal_mode.value === 'coins' ? 'Quantas moedas custa' : 'Quantas missões para alcançar') : 'Minutos por dia'; }; f.addEventListener('change', u); u(); };
-  $('#new').onclick = () => wire(sheet('Nova recompensa', form(), async (f) => { await api('POST', '/admin/rewards', read(f)); toast('Recompensa criada'); refresh(); }, { saveLabel: 'Criar' }));
+  $('#new').onclick = () => wire(sheet('Novo prêmio', form(), async (f) => { await api('POST', '/admin/rewards', read(f)); toast('Prêmio criado'); refresh(); }, { saveLabel: 'Criar' }));
   $$('[data-use]').forEach(b => b.onclick = () => { const r = rewards.find(x => x.id == b.dataset.use); sheet(`Tempo usado: ${r.title}`, `<div class="field"><label for="uk">Quem usou</label><select id="uk" name="kid">${wal.kids.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select></div><div class="field"><label for="um">Minutos usados hoje</label><input id="um" name="m" type="number" step="any" min="1" required inputmode="numeric"></div>`,
     async (f) => { await api('POST', '/admin/use-time', { kid_id: +f.kid.value, reward_id: r.id, minutes: f.m.value }); toast('Tempo descontado'); refresh(); }, { saveLabel: 'Descontar' }); });
   // Presente dos pais: minutos extras só para hoje (não precisam de missão nem de aprovação)
@@ -2038,7 +2073,13 @@ async function adminRewards(pane, refresh) {
   });
   $$('[data-redeem]').forEach(b => b.onclick = () => { const [k, g] = b.dataset.redeem.split(':'); sheet('Entregar meta', '<p class="lead" style="margin-top:6px">Confirme que o prêmio foi entregue. O progresso da meta volta a zero (metas em moedas descontam as moedas).</p>',
     async () => { await api('POST', '/admin/redeem', { kid_id: +k, reward_id: +g }); sfx.win(); toast('Meta entregue'); refresh(); }, { saveLabel: 'Confirmar entrega' }); });
-  $$('[data-e]').forEach(b => b.onclick = () => { const r = rewards.find(x => x.id == b.dataset.e); wire(sheet('Editar recompensa', form(r), async (f) => { await api('PUT', '/admin/rewards/' + r.id, read(f)); refresh(); })); });
+  $$('[data-e]').forEach(b => b.onclick = () => {
+    const r = rewards.find(x => x.id == b.dataset.e);
+    const bg = sheet('Editar prêmio', form(r) + `<button type="button" class="link del-rw" data-delrw>Apagar este prêmio</button>`, async (f) => { await api('PUT', '/admin/rewards/' + r.id, read(f)); refresh(); });
+    wire(bg);
+    $('[data-delrw]', bg).onclick = () => { bg.remove(); sheet(`Apagar ${r.title}?`, `<p class="lead" style="margin-top:6px">${r.kind === 'goal' ? 'O progresso das crianças nesta meta some.' : 'As missões deixam de dar estes minutos.'} O que já foi ganho continua no extrato. Não dá para desfazer.</p>`,
+      async () => { await api('DELETE', '/admin/rewards/' + r.id); toast('Prêmio apagado'); refresh(); }, { saveLabel: 'Apagar', danger: true }); };
+  });
 }
 
 const ymd = (d) => d.toLocaleDateString('sv');
@@ -2083,7 +2124,7 @@ async function adminWallet(pane, refresh) {
       ${full() ? `<div class="acct-act"><button class="btn sm" data-pay="${k.id}" ${k.balance > 0 ? '' : 'disabled'}>Pagar</button><button class="btn ghost sm" data-adj="${k.id}">Ajustar</button></div>` : ''}</div>`).join('')}</div>` : zero('people', 'Cadastre os filhos primeiro.')}</section>
     <section class="box" id="stmt"></section>`;
   const kid = (id) => w.kids.find(k => k.id == id);
-  $$('[data-pay]').forEach(b => b.onclick = () => { const k = kid(b.dataset.pay); sheet(`Pagar ${k.name}`, `<p class="lead" style="margin-top:6px">Saldo: <b>${num(k.balance)} moedas</b> (${brl(k.value)}). As moedas pagas saem do saldo e aparecem no extrato.</p><div class="field"><label for="pc">Quantas moedas pagar</label><input id="pc" name="coins" type="number" step="any" min="0.01" max="${k.balance}" value="${k.balance}" inputmode="decimal"></div>`,
+  $$('[data-pay]').forEach(b => b.onclick = () => { const k = kid(b.dataset.pay); sheet(`Pagar ${k.name}`, `<p class="lead" style="margin-top:6px">Saldo: <b>${pl(k.balance, 'moeda', 'moedas')}</b> (${brl(k.value)}). As moedas pagas saem do saldo e aparecem no extrato.</p><div class="field"><label for="pc">Quantas moedas pagar</label><input id="pc" name="coins" type="number" step="any" min="0.01" max="${k.balance}" value="${k.balance}" inputmode="decimal"></div>`,
     async (f) => { const r = await api('POST', '/admin/payout', { kid_id: k.id, coins: f.coins.value }); sfx.win(); toast(`Pagamento de ${brl(r.amount)} registrado`); refresh(); }, { saveLabel: 'Confirmar pagamento' }); });
   $$('[data-adj]').forEach(b => b.onclick = () => { const k = kid(b.dataset.adj); sheet(`Bônus ou desconto para ${k.name}`, `<div class="field"><label for="aa">Moedas</label><input id="aa" name="amount" type="number" step="any" required inputmode="decimal"><p class="hint">Positivo dá bônus, negativo desconta.</p></div><div class="field"><label for="an">Motivo</label><input id="an" name="note" placeholder="Ajudou a lavar o carro"></div>`,
     async (f) => { await api('POST', '/admin/adjust', { kid_id: k.id, amount: f.amount.value, note: f.note.value }); toast('Saldo ajustado'); refresh(); }); });
@@ -2647,7 +2688,7 @@ async function adminAlarms(pane, refresh) {
     ${p.plus ? `<section class="box" data-sum="Para conferir se um aviso saiu"><div class="box-h"><h2 class="d">Últimos avisos enviados</h2></div>
       <p class="lead">Se um aviso não tocou, veja aqui se ele saiu e em quantos aparelhos chegou.</p>
       ${p.log?.length ? `<div class="list">${p.log.map(l => `<div class="item"><div class="ic">${im(l.fail || !l.ok ? 'cross' : 'check')}</div><div class="grow"><div class="t">${esc(l.title)}</div>
-        <div class="s">${new Date(l.created_at.replace(' ', 'T') + (l.created_at.endsWith('Z') ? '' : 'Z')).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · chegou em ${l.ok} aparelho(s)${l.fail ? ` · falhou em ${l.fail}` : ''}${l.err ? ` · ${esc(l.err)}` : ''}</div></div></div>`).join('')}</div>`
+        <div class="s">${new Date(l.created_at.replace(' ', 'T') + (l.created_at.endsWith('Z') ? '' : 'Z')).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · chegou em ${pl(l.ok, 'aparelho', 'aparelhos')}${l.fail ? ` · falhou em ${l.fail}` : ''}${l.err ? ` · ${esc(l.err)}` : ''}</div></div></div>`).join('')}</div>`
         : zero('clock', 'Nenhum aviso enviado ainda.')}</section>` : ''}`;
 
   const on = $('#on'); if (on) on.onclick = guard(async () => {
@@ -2670,7 +2711,7 @@ async function adminAlarms(pane, refresh) {
       sfx.done(); toast('Avisos ligados!'); await api('POST', '/admin/push/test'); refresh();
     } finally { on.disabled = false; }
   });
-  const test = $('#test'); if (test) test.onclick = guard(async () => { const r = await api('POST', '/admin/push/test'); toast(r.sent ? `Aviso enviado para ${r.sent} aparelho(s)` : 'Nenhum aparelho recebeu', !r.sent); });
+  const test = $('#test'); if (test) test.onclick = guard(async () => { const r = await api('POST', '/admin/push/test'); toast(r.sent ? `Aviso enviado para ${pl(r.sent, 'aparelho', 'aparelhos')}` : 'Nenhum aparelho recebeu', !r.sent); });
   $$('[data-dev]').forEach(b => b.onclick = () => {
     const d = p.devices.find(x => x.id == b.dataset.dev);
     const bg = sheet('Ajustar aparelho', `<div class="field"><label for="el">Nome</label><input id="el" name="label" value="${esc(d.label)}" maxlength="60"></div>

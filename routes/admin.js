@@ -1,16 +1,28 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
-const { today, r2 } = require('../util');
-const { balance, approve, kidTasks, ordered, arrange, familyPos } = require('../lib');
+const { today, r2, wrap } = require('../util');
+const { lock, balance, approve, kidTasks, dayTasks, ordered, arrange, familyPos } = require('../lib');
 
 const bool = (v) => (v ? 1 : 0);
-const wrap = (fn) => (req, res) => fn(req, res).catch(e => { console.error(e); res.status(500).json({ error: 'Erro interno' }); });
 
 // ---------- Filhos ----------
 router.get('/kids', wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT * FROM kids WHERE family_id=? ORDER BY active DESC,adult,sort,id', [req.fid]);
-  res.json(rows.map(({ pin_hash, ...k }) => ({ ...k, has_pin: !!pin_hash })));
+  // resumo de cada filho para a tela Filhos: moedas e missões feitas hoje
+  const day = today();
+  const [comps] = await pool.query("SELECT kid_id,task_id FROM completions WHERE family_id=? AND day=? AND status<>'rejected'", [req.fid, day]);
+  const out = [];
+  for (const { pin_hash, ...k } of rows) {
+    const s = { ...k, has_pin: !!pin_hash };
+    if (k.active) {
+      const list = (await dayTasks(req.fid, k.id, day)).filter(t => !t.kid_made);
+      const done = new Set(comps.filter(c => c.kid_id === k.id).map(c => c.task_id));
+      Object.assign(s, { balance: k.adult ? 0 : await balance(req.fid, k.id), today_total: list.length, today_done: list.filter(t => done.has(t.id)).length });
+    }
+    out.push(s);
+  }
+  res.json(out);
 }));
 router.post('/kids', wrap(async (req, res) => {
   const { name, avatar = 'fox', color = '#ff4fae', auto_approve } = req.body;
@@ -52,14 +64,15 @@ router.post('/kids/:id/lock', wrap(async (req, res) => {
 router.put('/kids/:id', wrap(async (req, res) => {
   const { name, avatar, color, active, auto_approve } = req.body;
   if (!name?.trim()) return res.status(400).json({ error: 'Nome obrigatório' });
-  await pool.query('UPDATE kids SET name=?,avatar=?,color=?,active=?,auto_approve=? WHERE id=? AND family_id=?',
-    [name.trim(), avatar, color, bool(active), bool(auto_approve), req.params.id, req.fid]);
+  // campo que não veio na requisição mantém o valor de hoje (antes, esquecer `active` desligava o filho)
+  await pool.query('UPDATE kids SET name=?,avatar=COALESCE(?,avatar),color=COALESCE(?,color),active=COALESCE(?,active),auto_approve=COALESCE(?,auto_approve) WHERE id=? AND family_id=?',
+    [name.trim().slice(0, 60), avatar ?? null, color ?? null, active === undefined ? null : bool(active), auto_approve === undefined ? null : bool(auto_approve), req.params.id, req.fid]);
   // PIN da criança: 4 números (vazio = não muda; clear_pin = tira)
   const pin = String(req.body.pin || '').trim();
   if (req.body.clear_pin) await pool.query('UPDATE kids SET pin_hash=NULL WHERE id=? AND family_id=?', [req.params.id, req.fid]);
   else if (pin) {
     if (!/^\d{4}$/.test(pin)) return res.status(400).json({ error: 'O PIN da criança tem 4 números' });
-    await pool.query('UPDATE kids SET pin_hash=? WHERE id=? AND family_id=?', [bcrypt.hashSync(pin, 8), req.params.id, req.fid]);
+    await pool.query('UPDATE kids SET pin_hash=? WHERE id=? AND family_id=?', [await bcrypt.hash(pin, 8), req.params.id, req.fid]);
   }
   res.json({ ok: true });
 }));
@@ -343,6 +356,14 @@ router.put('/rewards/:id', wrap(async (req, res) => {
   const e = rewErr(req.body); if (e) return res.status(400).json({ error: e });
   res.json({ id: await saveReward(req, +req.params.id) });
 }));
+// Apaga o prêmio de vez. O extrato continua com as linhas antigas (o texto delas já diz de onde vieram).
+router.delete('/rewards/:id', wrap(async (req, res) => {
+  const [[r]] = await pool.query('SELECT id FROM rewards WHERE id=? AND family_id=?', [req.params.id, req.fid]);
+  if (!r) return res.status(404).json({ error: 'Prêmio não encontrado' });
+  await pool.query('DELETE FROM task_rewards WHERE reward_id=?', [r.id]);
+  await pool.query('DELETE FROM rewards WHERE id=? AND family_id=?', [r.id, req.fid]);
+  res.json({ ok: true });
+}));
 
 // ---------- Aprovações ----------
 router.get('/pending', wrap(async (req, res) => {
@@ -394,22 +415,26 @@ async function ownKidId(req) {
 router.post('/payout', wrap(async (req, res) => {
   const kid = await ownKidId(req); if (!kid) return res.status(404).json({ error: 'Filho não encontrado' });
   const [[f]] = await pool.query('SELECT coin_value FROM families WHERE id=?', [req.fid]);
-  const bal = await balance(req.fid, kid);
-  const coins = req.body.coins === undefined || req.body.coins === '' ? bal : r2(+req.body.coins);
-  if (!(coins > 0) || coins > bal) return res.status(400).json({ error: 'Quantidade de moedas inválida' });
-  const amount = r2(coins * f.coin_value);
-  const [p] = await pool.query('INSERT INTO payouts (family_id,kid_id,coins,amount) VALUES (?,?,?,?)', [req.fid, kid, coins, amount]);
-  await pool.query("INSERT INTO ledger (family_id,kid_id,kind,amount,day,payout_id,note) VALUES (?,?,'coin',?,?,?,'Pagamento')", [req.fid, kid, -coins, today(), p.insertId]);
-  res.json({ coins, amount });
+  await lock('k' + kid, async () => {
+    const bal = await balance(req.fid, kid);
+    const coins = req.body.coins === undefined || req.body.coins === '' ? bal : r2(+req.body.coins);
+    if (!(coins > 0) || coins > bal) return res.status(400).json({ error: 'Quantidade de moedas inválida' });
+    const amount = r2(coins * f.coin_value);
+    const [p] = await pool.query('INSERT INTO payouts (family_id,kid_id,coins,amount) VALUES (?,?,?,?)', [req.fid, kid, coins, amount]);
+    await pool.query("INSERT INTO ledger (family_id,kid_id,kind,amount,day,payout_id,note) VALUES (?,?,'coin',?,?,?,'Pagamento')", [req.fid, kid, -coins, today(), p.insertId]);
+    res.json({ coins, amount });
+  });
 }));
 router.post('/adjust', wrap(async (req, res) => {
   const kid = await ownKidId(req); if (!kid) return res.status(404).json({ error: 'Filho não encontrado' });
   const amt = r2(+req.body.amount);
   if (!amt) return res.status(400).json({ error: 'Valor inválido' });
-  if (amt < 0 && -amt > await balance(req.fid, kid)) return res.status(400).json({ error: 'Saldo insuficiente' });
-  await pool.query("INSERT INTO ledger (family_id,kid_id,kind,amount,day,note) VALUES (?,?,'coin',?,?,?)",
-    [req.fid, kid, amt, today(), req.body.note || 'Ajuste manual']);
-  res.json({ ok: true });
+  await lock('k' + kid, async () => {
+    if (amt < 0 && -amt > await balance(req.fid, kid)) return res.status(400).json({ error: 'Saldo insuficiente' });
+    await pool.query("INSERT INTO ledger (family_id,kid_id,kind,amount,day,note) VALUES (?,?,'coin',?,?,?)",
+      [req.fid, kid, amt, today(), req.body.note || 'Ajuste manual']);
+    res.json({ ok: true });
+  });
 }));
 // Pai desconta tempo de tela já usado hoje
 router.post('/use-time', wrap(async (req, res) => {
@@ -427,17 +452,19 @@ router.post('/redeem', wrap(async (req, res) => {
   const kid = await ownKidId(req); if (!kid) return res.status(404).json({ error: 'Filho não encontrado' });
   const [[g]] = await pool.query("SELECT * FROM rewards WHERE id=? AND family_id=? AND kind='goal'", [req.body.reward_id, req.fid]);
   if (!g || (g.kid_id && g.kid_id !== kid)) return res.status(404).json({ error: 'Meta não encontrada' });
-  if (g.goal_mode === 'coins') {
-    if (await balance(req.fid, kid) < g.total_value) return res.status(400).json({ error: 'Moedas insuficientes' });
-    await pool.query("INSERT INTO ledger (family_id,kid_id,kind,reward_id,amount,day,note) VALUES (?,?,'coin',?,?,?,?)",
-      [req.fid, kid, g.id, -g.total_value, today(), 'Meta: ' + g.title]);
-  } else {
-    const [[p]] = await pool.query("SELECT COALESCE(SUM(amount),0) p FROM ledger WHERE kid_id=? AND kind='goal' AND reward_id=?", [kid, g.id]);
-    if (p.p < g.total_value) return res.status(400).json({ error: 'Meta ainda não alcançada' });
-    await pool.query("INSERT INTO ledger (family_id,kid_id,kind,reward_id,amount,day,note) VALUES (?,?,'goal',?,?,?,?)",
-      [req.fid, kid, g.id, -g.total_value, today(), 'Meta entregue']);
-  }
-  res.json({ ok: true });
+  await lock('k' + kid, async () => {
+    if (g.goal_mode === 'coins') {
+      if (await balance(req.fid, kid) < g.total_value) return res.status(400).json({ error: 'Moedas insuficientes' });
+      await pool.query("INSERT INTO ledger (family_id,kid_id,kind,reward_id,amount,day,note) VALUES (?,?,'coin',?,?,?,?)",
+        [req.fid, kid, g.id, -g.total_value, today(), 'Meta: ' + g.title]);
+    } else {
+      const [[p]] = await pool.query("SELECT COALESCE(SUM(amount),0) p FROM ledger WHERE kid_id=? AND kind='goal' AND reward_id=?", [kid, g.id]);
+      if (p.p < g.total_value) return res.status(400).json({ error: 'Meta ainda não alcançada' });
+      await pool.query("INSERT INTO ledger (family_id,kid_id,kind,reward_id,amount,day,note) VALUES (?,?,'goal',?,?,?,?)",
+        [req.fid, kid, g.id, -g.total_value, today(), 'Meta entregue']);
+    }
+    res.json({ ok: true });
+  });
 }));
 
 // ---------- Extrato (dentro da Carteira): só moedas, como extrato de banco ----------
@@ -653,7 +680,7 @@ router.put('/settings', wrap(async (req, res) => {
   const { coin_value, new_pin } = req.body;
   if (new_pin && !/^\d{4,8}$/.test(String(new_pin))) return res.status(400).json({ error: 'PIN: 4 a 8 números' });
   await pool.query('UPDATE families SET coin_value=? WHERE id=?', [Math.max(0, +coin_value || 0), req.fid]);
-  if (new_pin) await pool.query('UPDATE members SET pin_hash=? WHERE id=?', [bcrypt.hashSync(String(new_pin), 10), req.actor.id]); // PIN de quem abriu o painel
+  if (new_pin) await pool.query('UPDATE members SET pin_hash=? WHERE id=?', [await bcrypt.hash(String(new_pin), 10), req.actor.id]); // PIN de quem abriu o painel
   res.json({ ok: true });
 }));
 

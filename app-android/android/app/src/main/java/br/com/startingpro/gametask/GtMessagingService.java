@@ -26,6 +26,12 @@ public class GtMessagingService extends FirebaseMessagingService {
     public void onMessageReceived(RemoteMessage msg) {
         Map<String, String> d = msg.getData();
         if ("screen".equals(d.get("type"))) { BlockService.poll(this); return; } // alguém mexeu no tempo de tela: confere agora
+        // quem ligou desligou (ou outro aparelho atendeu): para o toque e fecha a tela da ligação
+        if ("call_end".equals(d.get("type"))) {
+            String c = d.get("call");
+            if (c != null && c.equals(AlarmService.ringingCall)) stopService(new Intent(this, AlarmService.class));
+            return;
+        }
         String title = d.get("title") != null ? d.get("title") : "GameTask";
         String body = d.get("body") != null ? d.get("body") : "";
         boolean call = "call".equals(d.get("type"));

@@ -1308,3 +1308,60 @@ html.native .topbar #back{display:none} /* no Android, o botão voltar do celula
   .kid-act{flex:1 1 100%}
   .kid-act .btn{font-size:16px}
 }
+
+/* Missão que a própria criança cria: botão + ao lado de "Missões" */
+.section-h .add-mine{width:48px;height:48px;padding:0;flex:none}
+.section-h .add-mine svg{width:24px;height:24px}
+.chip.mine{background:#fff4d6;border-color:#ffe2a3;color:#8a5a00}
+.mission .act .mine-del{display:block;margin:8px auto 0;font-size:14px}
+
+/* ---- Cartão da missão (v7): uma linha só, botão redondo de check à direita ---- */
+.mission,.missions .mission{flex-direction:row;flex-wrap:nowrap;align-items:center;gap:10px;padding:10px 10px 10px 12px;margin-bottom:10px}
+.mission .info{flex:1;min-width:0}
+.mission .act,.missions .mission .act{flex:0 0 auto;flex-basis:auto;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.mission .go.ok-btn,.missions .mission .go.ok-btn{flex:0 0 auto;width:60px;min-width:0;height:60px;min-height:0;padding:0;border-radius:50%}
+.mission .go.ok-btn svg{width:32px;height:32px}
+.mission .go.tgo{flex:0 0 auto;min-width:0;min-height:52px;padding:0 12px;gap:6px;font-size:18px;border-radius:999px}
+.mission .go.tgo .tgo-w{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.mission .go.tgo svg{width:20px;height:20px}
+.mission.done .act{flex-direction:column}
+.mission .status{padding:4px 10px 4px 4px;font-size:14px}
+.mission .status img{width:22px;height:22px}
+/* saldo: aprovado + o que espera os pais, mais apagado */
+.pill .pend{display:inline-flex;align-items:center;gap:1px;margin-left:6px;font-weight:800;font-size:14px;color:rgba(255,255,255,.7)}
+.pill .pend b{font-size:14px;color:inherit}
+.pill .pend img{position:static;transform:none;filter:none;width:16px!important;height:16px!important;margin-left:2px;opacity:.85}
+
+/* aviso de instalar: uma linha curta e espaço reservado embaixo */
+.install{padding:8px 8px 8px 10px;gap:10px}
+.install-ic{width:40px;height:40px}
+.install .grow b{font-size:17px}
+.install .grow span{font-size:14px}
+body.has-install{padding-bottom:calc(96px + var(--sab))}
+
+/* ---- Painel dos pais (v8) ---- */
+/* Aprovar: uma linha por missão, ✕ e ✓ pequenos à direita */
+.item.pend-item{flex-wrap:nowrap}
+.item.pend-item .btns{width:auto;flex:0 0 auto;gap:8px}
+.item.pend-item .btns .btn{flex:0 0 auto;width:48px;height:48px;min-height:0;padding:0;border-radius:50%}
+.item.pend-item .btns .btn svg{width:22px;height:22px}
+.item.pend-item .ok-btn svg{width:26px;height:26px}
+/* Filhos: sem caixa dentro de caixa; nome com o resumo do dia */
+.kid-row{background:none;border:0;border-top:2px solid var(--mist);border-radius:0;padding:12px 0}
+.kid-row:first-child{border-top:0;padding-top:2px}
+.kid-nm{display:flex;flex-direction:column;min-width:0}
+.kid-sum{display:inline-flex;align-items:center;gap:3px;font-size:14px!important;font-weight:800;color:var(--ink-soft)}
+.kid-sum img{width:16px;height:16px}
+.kid-act .btn{gap:4px;font-size:14px;padding:0 6px}
+.kid-act .btn img,.kid-act .btn svg{width:19px;height:19px}
+/* Carteira: sem caixa dentro de caixa */
+.accts{gap:0}
+.acct{border:0;border-top:2px solid var(--mist);border-radius:0;padding:12px 0;background:none}
+.acct:first-child{border-top:0;padding-top:2px}
+/* Prêmios: barras das metas alinhadas, mesmo com nomes compridos */
+.gp{flex-wrap:nowrap}
+.gp .gn{flex:0 0 88px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gp .bar{min-width:40px}
+.del-rw{display:block;margin:14px auto 0;color:var(--red,#e0334d)}
+/* Tarefas: degradê na borda quando há mais filhos para o lado */
+.kid-pick.slim.more{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent)}

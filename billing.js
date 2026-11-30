@@ -2,7 +2,7 @@
 // Cada pagamento aprovado estende `families.paid_until` em 1 mês (mensal) ou 1 ano (anual).
 const router = require('express').Router();
 const { pool, settings } = require('./db');
-const { today } = require('./util');
+const { today, sweep } = require('./util');
 
 const OWNERS = (process.env.OWNER_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
 const isOwner = (f) => !!f && OWNERS.includes(String(f.email).toLowerCase());
@@ -273,7 +273,7 @@ router.post('/guest-card', wrap(async (req, res) => {
 // Carrinho da página de vendas: quem ainda não tem conta paga primeiro e cria a senha e o PIN depois.
 // A família nasce "pendente" (senha aleatória) e a sessão deste aparelho fica ligada a ela para finalizar depois de pagar.
 // Quem volta a tentar com o mesmo e-mail (QR vencido, trocou de forma de pagar) reaproveita o cadastro ainda sem pagamento.
-const tries = new Map();
+const tries = sweep(new Map());
 async function guestFamily(req, res) {
   const hits = (tries.get(req.ip) || []).filter(t => Date.now() - t < 3600e3);
   if (hits.length >= 15) { res.status(429).json({ error: 'Muitas tentativas. Tente de novo em alguns minutos.' }); return null; }
@@ -287,6 +287,8 @@ async function guestFamily(req, res) {
   let fid, mid;
   if (old) {
     if (!old.setup_pending) { exists(); return null; }
+    // Só o aparelho que abriu o cadastro retoma. Outro aparelho (ou outra pessoa) usa o link enviado ao e-mail.
+    if (req.session?.fid !== old.id) { res.status(409).json({ error: 'Já existe uma compra em andamento com este e-mail. Toque em "Esqueci a senha" na tela de entrada para receber o link e continuar.', code: 'exists' }); return null; }
     const [[paid]] = await pool.query("SELECT 1 x FROM payments WHERE family_id=? AND status='approved' LIMIT 1", [old.id]);
     if (paid) { res.status(409).json({ error: 'O pagamento deste e-mail já foi confirmado. Toque em "Esqueci a senha" na tela de entrada para criar o acesso.', code: 'exists' }); return null; }
     if (name) await pool.query('UPDATE families SET name=? WHERE id=?', [name, old.id]);
@@ -294,9 +296,9 @@ async function guestFamily(req, res) {
   } else {
     if (await members.emailTaken(email)) { exists(); return null; }
     const trial = +(await settings()).trial_days || -1; // sem teste: vence ontem
-    const junk = () => bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 4);
-    const [f] = await pool.query('INSERT INTO families (name,email,password_hash,parent_pin_hash,trial_ends,setup_pending) VALUES (?,?,?,?,DATE_ADD(CURDATE(), INTERVAL ? DAY),1)', [name || 'Minha família', email, junk(), junk(), trial]);
-    const [m] = await pool.query("INSERT INTO members (family_id,name,role,full_access,principal,pin_hash) VALUES (?,'Responsável','Responsável',1,1,?)", [f.insertId, junk()]);
+    const junk = () => bcrypt.hash(crypto.randomBytes(24).toString('hex'), 4);
+    const [f] = await pool.query('INSERT INTO families (name,email,password_hash,parent_pin_hash,trial_ends,setup_pending) VALUES (?,?,?,?,DATE_ADD(CURDATE(), INTERVAL ? DAY),1)', [name || 'Minha família', email, await junk(), await junk(), trial]);
+    const [m] = await pool.query("INSERT INTO members (family_id,name,role,full_access,principal,pin_hash) VALUES (?,'Responsável','Responsável',1,1,?)", [f.insertId, await junk()]);
     fid = f.insertId; mid = m.insertId;
   }
   req.session = { fid, mid, actor: mid, parentUntil: Date.now() + 30 * 60000 };
@@ -312,7 +314,7 @@ router.post('/guest-pix', wrap(async (req, res) => {
 }));
 
 // Confere o cupom digitado no carrinho ou na tela de planos
-const cupTries = new Map();
+const cupTries = sweep(new Map());
 router.post('/coupon', wrap(async (req, res) => {
   const hits = (cupTries.get(req.ip) || []).filter(t => Date.now() - t < 3600e3);
   if (hits.length >= 30) return res.status(429).json({ error: 'Muitas tentativas. Tente de novo mais tarde.' });
@@ -332,9 +334,11 @@ async function grantFree(req, fid, planIn) {
     const [[f]] = await c.query('SELECT paid_until,trial_ends FROM families WHERE id=? FOR UPDATE', [fid]);
     const start = [today(), f.paid_until, f.trial_ends].filter(Boolean).sort().at(-1);
     end = addPeriod(start, plan);
+    // O uso é reservado primeiro e só passa se ainda houver vaga: dois pedidos juntos não furam o limite.
+    const [use] = await c.query('UPDATE coupons SET uses=uses+1 WHERE code=? AND (max_uses IS NULL OR max_uses=0 OR uses<max_uses)', [pc.coupon]);
+    if (!use.affectedRows) bad('Este cupom já foi usado o máximo de vezes');
     await c.query('UPDATE families SET paid_until=?, plan=? WHERE id=?', [end, plan, fid]);
     await c.query("INSERT INTO payments (family_id,plan,amount,status,method,coupon,period_end,paid_at) VALUES (?,?,0,'approved','cupom',?,?,NOW())", [fid, plan, pc.coupon, end]);
-    await c.query('UPDATE coupons SET uses=uses+1 WHERE code=?', [pc.coupon]);
     await c.commit();
   } catch (e) { await c.rollback(); throw e; } finally { c.release(); }
   finishSignup(fid).catch(e => console.error('e-mail', e.message));

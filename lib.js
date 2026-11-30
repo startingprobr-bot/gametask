@@ -50,19 +50,31 @@ async function balance(fid, kidId) {
   return r2(r.b);
 }
 
+// Fila por chave (um só processo Node): confere saldo e grava sem outro pedido do mesmo filho entrar no meio.
+const chains = new Map();
+function lock(key, fn) {
+  const run = (chains.get(key) || Promise.resolve()).then(fn);
+  const tail = run.catch(() => {});
+  chains.set(key, tail);
+  tail.then(() => { if (chains.get(key) === tail) chains.delete(key); });
+  return run;
+}
+
 // Aprova uma conclusão pendente e credita ganhos (valores congelados no ledger)
 async function approve(fid, completionId) {
   const [[c]] = await pool.query(
     `SELECT c.*, t.coins, t.title FROM completions c JOIN tasks t ON t.id=c.task_id
      WHERE c.id=? AND c.family_id=? AND c.status='pending'`, [completionId, fid]);
   if (!c) return false;
+  // Reserva a aprovação: se outro toque já aprovou, nenhuma linha muda e paramos aqui.
+  const [claim] = await pool.query(`UPDATE completions SET status='approved', decided_at=NOW() WHERE id=? AND status='pending'`, [c.id]);
+  if (!claim.affectedRows) return false;
   const sh = (await shares(fid, c.kid_id))[c.task_id] || [];
   const rows = [];
   if (c.coins > 0) rows.push([fid, c.kid_id, 'coin', null, c.coins, c.day, c.id, c.title]);
   for (const s of sh) rows.push([fid, c.kid_id, s.kind === 'time' ? 'time' : 'goal', s.reward_id, s.value, c.day, c.id, c.title]);
   if (rows.length)
     await pool.query('INSERT INTO ledger (family_id,kid_id,kind,reward_id,amount,day,completion_id,note) VALUES ?', [rows]);
-  await pool.query(`UPDATE completions SET status='approved', decided_at=NOW() WHERE id=?`, [c.id]);
   return true;
 }
 
@@ -90,4 +102,4 @@ function arrange(tasks, pos) {
   return list;
 }
 
-module.exports = { kidTasks, dayTasks, shares, balance, approve, ordered, arrange, familyPos };
+module.exports = { lock, kidTasks, dayTasks, shares, balance, approve, ordered, arrange, familyPos };

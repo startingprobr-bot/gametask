@@ -14,6 +14,7 @@ const express = require('express');
 process.on('unhandledRejection', (e) => console.error('erro não tratado (servidor continua no ar):', e?.stack || e));
 const cookieSession = require('cookie-session');
 const bcrypt = require('bcryptjs');
+const { wrap, sha, PARENT_MIN, sweep } = require('./util');
 const path = require('path');
 const fs = require('fs');
 const { pool, migrate, ensureDatabase, getSetting } = require('./db');
@@ -36,7 +37,9 @@ app.use((req, res, next) => {
   if (prod) res.set('Strict-Transport-Security', 'max-age=31536000');
   next();
 });
-app.use(express.json());
+const json = express.json();
+// O webhook do WhatsApp lê o próprio corpo (até 50 MB, com mídia): o limite pequeno daqui não vale para ele.
+app.use((req, res, next) => req.path.startsWith('/api/public/wa/') ? next() : json(req, res, next));
 app.use(cookieSession({
   name: 'gt', keys: [process.env.SESSION_SECRET || 'dev-secret'],
   maxAge: 365 * 24 * 3600 * 1000, httpOnly: true, sameSite: 'lax', secure: prod,
@@ -47,20 +50,17 @@ app.use('/api', (req, res, next) => {
   res.on('finish', () => { const ms = Date.now() - t0; if (ms > 1500) console.warn(`lento ${ms}ms ${req.method} ${req.path.replace(/\d+/g, ':n')} ${res.statusCode}`); });
   next();
 });
-const sha =(t) => require('crypto').createHash('sha256').update(String(t)).digest('hex');
 
 
 // Limitador simples de tentativas (senha/PIN)
-const fails = new Map();
+const fails = sweep(new Map());
 const recent = (k) => (fails.get(k) || []).filter(t => Date.now() - t < 60000);
 const blocked = (k) => recent(k).length >= 8;
 const fail = (k) => fails.set(k, [...recent(k), Date.now()]);
 
-const PARENT_MIN = 30; // minutos de sessão do modo responsável
 const isParent = (s) => !!(s.parentUntil && s.parentUntil > Date.now());
 const parentReq = (req) => isParent(req.session);
 const actorId = async (req) => req.session.actor || await members.principalId(req.session.fid);
-const wrap = (fn) => (req, res) => fn(req, res).catch(e => { console.error(e); res.status(500).json({ error: 'Erro interno' }); });
 
 // ---- Auth da família ----
 app.post('/api/auth/register', wrap(async (req, res) => {
@@ -72,9 +72,9 @@ app.post('/api/auth/register', wrap(async (req, res) => {
   if (await members.emailTaken(email.toLowerCase())) return res.status(409).json({ error: 'E-mail já cadastrado' });
   const trial = +(await getSetting('trial_days'));
   const [r] = await pool.query('INSERT INTO families (name,email,password_hash,parent_pin_hash,trial_ends) VALUES (?,?,?,?,DATE_ADD(CURDATE(), INTERVAL ? DAY))', // sem teste: vence ontem
-    [name.trim(), email.toLowerCase(), bcrypt.hashSync(password, 10), bcrypt.hashSync(String(pin), 10), trial > 0 ? trial : -1]);
+    [name.trim(), email.toLowerCase(), await bcrypt.hash(password, 10), await bcrypt.hash(String(pin), 10), trial > 0 ? trial : -1]);
   const [m] = await pool.query("INSERT INTO members (family_id,name,role,full_access,principal,pin_hash) VALUES (?,?,'Responsável',1,1,?)",
-    [r.insertId, String(req.body.my_name || 'Responsável').trim().slice(0, 60) || 'Responsável', bcrypt.hashSync(String(pin), 10)]);
+    [r.insertId, String(req.body.my_name || 'Responsável').trim().slice(0, 60) || 'Responsável', await bcrypt.hash(String(pin), 10)]);
   req.session = { fid: r.insertId, mid: m.insertId, actor: m.insertId, parentUntil: Date.now() + PARENT_MIN * 60000 };
   res.json({ ok: true });
 }));
@@ -83,9 +83,9 @@ app.post('/api/auth/login', wrap(async (req, res) => {
   if (blocked(k)) return res.status(429).json({ error: 'Muitas tentativas. Aguarde 1 minuto.' });
   const email = (req.body.email || '').toLowerCase().trim(), pw = req.body.password || '';
   const [[f]] = await pool.query('SELECT id,password_hash FROM families WHERE email=?', [email]);
-  if (f && bcrypt.compareSync(pw, f.password_hash)) { req.session = { fid: f.id, mid: await members.principalId(f.id) }; return res.json({ ok: true }); }
+  if (f && await bcrypt.compare(pw, f.password_hash)) { req.session = { fid: f.id, mid: await members.principalId(f.id) }; return res.json({ ok: true }); }
   const [[m]] = await pool.query('SELECT id,family_id,password_hash FROM members WHERE email=? AND active=1', [email]);
-  if (!m || !bcrypt.compareSync(pw, m.password_hash || '')) { fail(k); return res.status(401).json({ error: 'E-mail ou senha incorretos' }); }
+  if (!m || !await bcrypt.compare(pw, m.password_hash || '')) { fail(k); return res.status(401).json({ error: 'E-mail ou senha incorretos' }); }
   req.session = { fid: m.family_id, mid: m.id };
   res.json({ ok: true });
 }));
@@ -110,7 +110,7 @@ app.post('/api/auth/reset', wrap(async (req, res) => {
   if ((req.body.password || '').length < 6) return res.status(400).json({ error: 'Senha com ao menos 6 caracteres' });
   const r = await mail.consumeReset(req.body.token);
   if (!r) { fail(k); return res.status(400).json({ error: 'Este link venceu ou já foi usado. Peça um novo.' }); }
-  const hash = bcrypt.hashSync(req.body.password, 10);
+  const hash = await bcrypt.hash(req.body.password, 10);
   if (r.member_id) await pool.query('UPDATE members SET password_hash=? WHERE id=? AND family_id=?', [hash, r.member_id, r.family_id]);
   else await pool.query('UPDATE families SET password_hash=? WHERE id=?', [hash, r.family_id]);
   req.session = { fid: r.family_id, mid: r.member_id || await members.principalId(r.family_id) };
@@ -137,7 +137,8 @@ app.post('/api/auth/parent', needFamily, wrap(async (req, res) => {
   if (blocked(k)) return res.status(429).json({ error: 'Muitas tentativas. Aguarde 1 minuto.' });
   const pin = String(req.body.pin || '');
   const [ms] = await pool.query('SELECT * FROM members WHERE family_id=? AND active=1 ORDER BY (id=?) DESC, principal DESC', [req.fid, req.session.mid || 0]);
-  const m = ms.find(x => bcrypt.compareSync(pin, x.pin_hash));
+  let m = null;
+  for (const x of ms) if (await bcrypt.compare(pin, x.pin_hash)) { m = x; break; }
   if (!m) { fail(k); return res.status(401).json({ error: 'PIN incorreto' }); }
   members.openParent(req, m);
   res.json({ ok: true, name: m.name });
@@ -199,7 +200,7 @@ const VERSION = WEB.v;
 // a página de vendas também precisa furar o cache do CSS, senão o navegador mistura HTML novo com CSS velho
 const LANDING_CSS_V = require('crypto').createHash('sha1').update(fs.readFileSync(path.join(PUB, 'css/landing.css'))).digest('hex').slice(0, 10);
 const INDEX = WEB.index;
-// o app (e o painel disfarçado) não entra no Google: só a página de vendas e as páginas de conteúdo
+// o app não entra no Google: só a página de vendas e as páginas de conteúdo
 const sendApp = (req, res) => res.set({ 'cache-control': 'no-cache', 'x-robots-tag': 'noindex' }).type('html').send(INDEX);
 app.get('/', wrap(async (req, res) => {
   if (req.session?.fid) return sendApp(req, res);
