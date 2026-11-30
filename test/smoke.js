@@ -395,6 +395,18 @@ const step = (m) => console.log('✔', m);
     const evh = await ok('GET', `/api/kids/${eva}/home`);
     assert.equal(evh.tasks.find(t => t.id === evaOwn).status, 'approved');
     assert.ok(!(await ok('GET', '/api/admin/pending')).some(p => p.title === 'Estudar para a prova'));
+    // missão recusada pelos pais: a criança consegue refazer e ela volta para a aprovação
+    const louca = (await ok('POST', '/api/admin/tasks', { title: 'Lavar a louça', type: 'daily', all_kids: 0, kid_ids: [eva], coins: 3 })).id;
+    await ok('POST', `/api/kids/${eva}/complete`, { task_id: louca });
+    const pl = (await ok('GET', '/api/admin/pending')).find(p => p.title === 'Lavar a louça');
+    await ok('POST', '/api/admin/reject', { ids: [pl.id] });
+    assert.equal((await ok('GET', `/api/kids/${eva}/home`)).tasks.find(t => t.id === louca).status, 'rejected');
+    await ok('POST', `/api/kids/${eva}/complete`, { task_id: louca });
+    assert.equal((await ok('GET', `/api/kids/${eva}/home`)).tasks.find(t => t.id === louca).status, 'pending');
+    assert.ok((await ok('GET', '/api/admin/pending')).some(p => p.title === 'Lavar a louça' && p.id === pl.id));
+    await ok('POST', '/api/admin/approve', { ids: [pl.id] });
+    assert.equal((await ok('GET', `/api/kids/${eva}/home`)).tasks.find(t => t.id === louca).status, 'approved');
+    step('missão recusada: a criança refaz, volta para aprovação e depois é aprovada');
     assert.equal((await api('DELETE', `/api/kids/${anaKid.id}/tasks/${gym}`)).status, 404); // tarefa dos pais não se apaga
     const own2 = (await ok('POST', `/api/kids/${anaKid.id}/tasks`, { title: 'Encontro com o Pedro' })).id;
     await ok('DELETE', `/api/kids/${anaKid.id}/tasks/${own2}`);

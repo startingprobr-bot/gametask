@@ -42,6 +42,7 @@ const LEGACY = { '🦊': 'fox', '🐱': 'cat', '🐶': 'dog', '🦄': 'unicorn',
 const slug = (v, fb = 'star') => KNOWN.has(v) ? v : (LEGACY[v] || fb);
 const im = (v, cls = '', fb) => `<img src="/img/3d/${slug(v, fb)}.png" alt="" class="${cls}" decoding="async">`;
 const SVG = {
+  redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 11-2.5-5.8M20 4v5h-5"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -1335,12 +1336,13 @@ async function viewKid(id) {
     };
     const timeMeter = (t) => {
       const run = running(t), key = `${d.kid.id}:${t.id}`;
-      return `<button type="button" class="meter ${run ? 'running' : ''}" data-timer="${t.id}" aria-label="Cronômetro de ${esc(t.title)}">${im(t.icon, '', 'game')}<div class="lbl"><b>${esc(t.title)}</b><span class="num">${run ? `<i class="live"></i><span data-clock="${key}">${mmss(clockLeft(d.kid.id, t))}</span>` : `${Number.isInteger(t.left) ? num(t.left) : mmss(t.left * 60)} de ${num(t.cap)} ${esc(t.unit)}`}</span></div>
-        <div class="bar"><i style="width:${t.cap ? Math.min(100, t.left / t.cap * 100) : 0}%"></i></div></button>`;
+      return `<button type="button" class="meter ${run ? 'running' : ''}" data-timer="${t.id}" aria-label="Cronômetro de ${esc(t.title)}">${im(t.icon, '', 'game')}<div class="lbl"><b>${esc(t.title)}</b><span class="num">${run ? `<i class="live"></i><span data-clock="${key}">${mmss(clockLeft(d.kid.id, t))}</span>` : `${Number.isInteger(t.left) ? num(t.left) : mmss(t.left * 60)} de ${num(t.cap)} ${esc(t.unit)}`}${t.wait > 0 ? ` <em class="wt" title="Esperando os pais aprovarem">+${num(t.wait)} ${im('hourglass')}</em>` : ''}</span></div>
+        <div class="bar">${t.wait > 0 && t.cap ? `<i class="wait" style="width:${Math.min(100, (t.left + t.wait) / t.cap * 100)}%"></i>` : ''}<i style="width:${t.cap ? Math.min(100, t.left / t.cap * 100) : 0}%"></i></div></button>`;
     };
     const mission = (t, i) => {
       const chips = [
         t.late && !doneLike(t.status) ? `<span class="chip late">Ficou de ontem</span>` : '',
+        t.status === 'rejected' ? `<span class="chip no">Recusada</span>` : '',
         t.time ? `<span class="chip hour">${esc(t.time)}</span>` : '',
         t.mine ? `<span class="chip mine">${im('pencil')}Sua</span>` : '',
         t.timer ? `<span class="chip time">${im('stopwatch')}${Math.round(t.timer.minutes)}min</span>` : '',
@@ -1351,7 +1353,7 @@ async function viewKid(id) {
       const act = t.status === 'todo' && tm ? `<button class="btn ${trun ? '' : 'green'} go tgo ${trun ? 'on' : ''}" data-tt="${t.id}" aria-label="${trun ? 'Pausar' : 'Começar'} o cronômetro">${trun ? SVG.pause : SVG.play}<span class="tgo-w">${trun ? 'Pausar' : tm.left * 60 < tm.minutes * 60 - 1 ? 'Continuar' : 'Começar'}</span><b class="num" ${trun ? `data-clock="${tkey}"` : ''}>${mmss(trun ? clockLeft(d.kid.id, { id: t.id, ...tm }, 't') : tm.left * 60)}</b></button>`
         : t.status === 'todo' ? `<button class="btn green go ok-btn" data-do="${t.id}" aria-label="Concluí: ${esc(t.title)}" title="Concluí!">${SVG.check}</button>`
         : doneLike(t.status) ? `<span class="status ok">${im('check')}Feito!</span>${(t.status === 'pending' || d.kid.adult || t.mine) && !(t.timer && !d.kid.adult && !d.kid.has_pin) ? `<button class="link" data-undo="${t.id}">Desfazer</button>` : ''}`
-        : `<span class="status no">${im('cross')}Refazer</span>`;
+        : `<button class="btn go redo-btn" data-do="${t.id}" aria-label="Refazer: ${esc(t.title)}">${SVG.redo}<span>Refazer</span></button>`;
       return `<article class="mission ${doneLike(t.status) ? 'done' : t.status === 'rejected' ? 'rejected' : ''}" data-m="${t.id}" style="animation-delay:${i * 45}ms">
         <div class="info"><span class="tile" data-tile="${t.id}">${im(t.icon)}</span><div class="ttl" data-say="${t.id}" role="button" tabindex="0" aria-label="${esc(t.title)}. Toque para ouvir"><span class="tt">${esc(t.title)}</span></div>${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}<div class="chips">${chips}</div></div>
         <div class="act">${act}${t.mine && t.status === 'todo' ? `<button type="button" class="link mine-del" data-delmine="${t.id}">Apagar</button>` : ''}</div></article>`;
@@ -1363,7 +1365,7 @@ async function viewKid(id) {
     app.innerHTML = `<div class="lobby">
       <div class="topbar"><div class="topbar-in"><button class="btn ghost round" id="back" aria-label="Trocar jogador">${SVG.back}</button>
         <span class="who-av" role="button" tabindex="0" aria-label="Trocar jogador" style="--c:${esc(d.kid.color)}">${im(d.kid.avatar, '', 'fox')}</span><span class="who d stroke-sm">${esc(d.kid.name.trim().split(/\s+/)[0])}</span>
-        <div class="pills">${d.kid.adult ? '' : `<div class="pill-col"><div class="pill" id="coinPill" title="${d.pending_coins ? `${num(d.balance)} moedas, mais ${num(d.pending_coins)} esperando os pais aprovarem` : 'Moedas'}">${im('coin')}<b id="coinNum">${num(d.balance)}</b></div>${d.pending_coins ? `<small class="pend" aria-hidden="true">+<span id="coinWait">${num(d.pending_coins)}</span> ${im('hourglass')}</small>` : ''}</div>`}</div>
+        <div class="pills">${d.kid.adult ? '' : `<div class="pill" id="coinPill" title="${d.pending_coins ? `${num(d.balance)} moedas, mais ${num(d.pending_coins)} esperando os pais aprovarem` : 'Moedas'}">${im('coin')}<span class="pill-txt"><b id="coinNum">${num(d.balance)}</b>${d.pending_coins ? `<small class="pend" aria-hidden="true">+<span id="coinWait">${num(d.pending_coins)}</span> ${im('hourglass')}</small>` : ''}</span></div>`}</div>
         ${kidBtnHtml()}</div></div>
       ${d.kid.locked ? `<div class="lock-banner" role="status">${im('lock')}<span>Tempo de tela bloqueado pelos pais</span></div>` : ''}
       <div class="wrap ${first ? 'intro' : ''}"><div class="hud">

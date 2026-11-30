@@ -1325,10 +1325,12 @@ html.native .topbar #back{display:none} /* no Android, o botão voltar do celula
 .mission .status{padding:4px 10px 4px 4px;font-size:14px}
 .mission .status img{width:22px;height:22px}
 /* saldo: aprovado + o que espera os pais, mais apagado */
-/* saldo: a pílula fica do tamanho de sempre; o que espera aprovação cresce para baixo, em letra normal */
-.pill-col{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
-.pill-col .pend{display:inline-flex;align-items:center;gap:2px;margin-right:8px;font-family:inherit;font-weight:500;font-size:12px;line-height:1.2;color:rgba(255,255,255,.78)}
-.pill-col .pend img{width:12px;height:12px;opacity:.85}
+/* saldo: o que espera aprovação fica dentro da mesma pílula, embaixo do número, em letra normal */
+.pill{height:auto;min-height:40px}
+.pill-txt{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;line-height:1}
+.pill .pend{display:inline-flex;align-items:center;gap:2px;margin:1px 0 4px;font-family:inherit;font-weight:500;font-size:12px;line-height:1.1;color:rgba(255,255,255,.78)}
+.pill .pend img{position:static;transform:none;filter:none;width:12px;height:12px;opacity:.85}
+@media (max-width:620px){.pill{min-height:36px}}
 
 /* aviso de instalar: uma linha curta e espaço reservado embaixo */
 .install{padding:8px 8px 8px 10px;gap:10px}
@@ -1363,3 +1365,14 @@ body.has-install{padding-bottom:calc(96px + var(--sab))}
 .del-rw{display:block;margin:14px auto 0;color:var(--red,#e0334d)}
 /* Tarefas: degradê na borda quando há mais filhos para o lado */
 .kid-pick.slim.more{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent)}
+/* barra do tempo: parte apagada = minutos que esperam os pais aprovarem */
+.bar{position:relative}
+.bar i.wait{position:absolute;left:0;top:0;background:rgba(255,255,255,.32);box-shadow:none}
+.bar i:not(.wait){position:relative}
+.meter .lbl .wt{font-style:normal;font-weight:600;font-size:13px;opacity:.8;white-space:nowrap}
+.meter .lbl .wt img{width:12px;height:12px;vertical-align:-1px}
+/* missão recusada: botão de refazer */
+.mission .go.redo-btn{flex:0 0 auto;min-width:0;min-height:52px;padding:0 12px;gap:6px;font-size:16px;border-radius:999px;background:linear-gradient(180deg,#ffd27a,#ff9f2e);color:var(--navy)}
+.mission .go.redo-btn svg{width:20px;height:20px}
+.chip.no{background:#ffe0e3;border-color:#ffb3bb;color:#a3182a}
+.meter .lbl .num{white-space:nowrap}

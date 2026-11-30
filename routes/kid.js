@@ -277,7 +277,11 @@ async function completeTask(req, kid, task, day) {
     const [r] = await pool.query("INSERT IGNORE INTO completions (family_id,task_id,kid_id,day,status,decided_at) VALUES (?,?,?,?,'approved',NOW())", [req.fid, task.id, kid.id, day]);
     return !!r.affectedRows;
   }
-  const [r] = await pool.query('INSERT IGNORE INTO completions (family_id,task_id,kid_id,day) VALUES (?,?,?,?)', [req.fid, task.id, kid.id, day]);
+  // missão recusada pelos pais: a criança refaz e ela volta a esperar aprovação (antes ficava travada em "recusada")
+  const [re] = await pool.query("UPDATE completions SET status='pending',decided_at=NULL WHERE family_id=? AND task_id=? AND kid_id=? AND day=? AND status='rejected'", [req.fid, task.id, kid.id, day]);
+  let cid = null;
+  if (re.affectedRows) cid = (await pool.query('SELECT id FROM completions WHERE family_id=? AND task_id=? AND kid_id=? AND day=?', [req.fid, task.id, kid.id, day]))[0][0]?.id;
+  const [r] = cid ? [{ affectedRows: 1, insertId: cid }] : await pool.query('INSERT IGNORE INTO completions (family_id,task_id,kid_id,day) VALUES (?,?,?,?)', [req.fid, task.id, kid.id, day]);
   if (r.affectedRows) {
     const [[k]] = await pool.query('SELECT auto_approve FROM kids WHERE id=?', [kid.id]);
     if (k.auto_approve) await approve(req.fid, r.insertId);
