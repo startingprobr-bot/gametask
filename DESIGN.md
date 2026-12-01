@@ -27,11 +27,4 @@ Contornos de 2px, lábio de 4px nos botões (3px nos pequenos), contorno de text
 Mola com overshoot (`--spring`) para entrar e pressionar; `--out` para barras e trilhas. Momento-assinatura: ao tocar "Concluí!", a missão vira "Feito!" e as moedas voam do tile até o contador, que sobe contando. Para a criança, pendente = feito; a aprovação só aparece no painel dos pais (rejeitada vira "Refazer" e o ganho sai). Personagens flutuam devagar. Tudo é desligado com `prefers-reduced-motion`.
 
 ## Painel dos pais (e do dono)
-Os pais pediram um visual sóbrio: o painel é ferramenta, não jogo. Vale só enquanto `.admin` está na tela (`html:has(.admin)` em game.css), incluindo as janelas abertas a partir dele; a tela das crianças não muda.
-- **Fonte**: a do sistema (Roboto no Android), peso normal 400; 500 em títulos de linha e botões, 600 em títulos de seção. Nada de Lilita One nem contorno de texto.
-- **Cores** (tokens `--a-*`): fundo `#f4f5f7`, superfícies brancas, linhas `#e4e7ec` de 1px, texto `#1d2433` / `#5d6676`. Azul `#2a62d9` só para aba ativa, seleção e foco; verde `#16a34a` só para a ação principal (Aprovar, Nova tarefa, Salvar); vermelho para apagar.
-- **Botões**: 32–38px de altura, raio 8px, borda de 1px, sem gradiente nem "degrau". Um verde por tela sempre que possível.
-- **Abas**: ícones de traço fino (SVG, `TAB_SVG` em app.js). No celular, barra embaixo com risco azul sobre a aba ativa; na tela larga, sublinhado.
-- **Listas**: linhas separadas por 1px; Ajustes é uma lista única (como nas configurações do celular), não um cartão por item.
-- **Ícones de conteúdo**: os 3D das tarefas, prêmios e filhos ficam (são escolha da família), menores (28px).
-
+O painel usa o mesmo visual do jogo (os pais acharam o visual "de ferramenta" fora de contexto), só mais compacto: caixas, linhas, ícones e botões menores em `html:has(.admin)` no fim de game.css, para caber mais coisa na tela.

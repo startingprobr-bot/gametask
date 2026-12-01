@@ -1373,217 +1373,29 @@ body.has-install{padding-bottom:calc(96px + var(--sab))}
 .chip.no{background:#ffe0e3;border-color:#ffb3bb;color:#a3182a}
 .meter .lbl .num{white-space:nowrap}
 
-/* =====================================================================
-   Painel dos pais (e do dono): ferramenta de adulto, sóbria.
-   Vale só enquanto o painel (.admin) está na tela, inclusive para as janelas abertas por ele.
-   Fonte do sistema em peso normal, linhas de 1px, botões baixos sem "degrau",
-   cor só para a ação principal, seleção e estado. A tela das crianças não muda.
-   ===================================================================== */
-html:has(.admin){
-  --a-font:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
-  --a-bg:#f4f5f7; --a-surface:#fff; --a-line:#e4e7ec; --a-line-2:#d0d5dd;
-  --a-text:#1d2433; --a-text-2:#5d6676; --a-text-3:#8a93a3;
-  --a-accent:#2a62d9; --a-accent-soft:#eaf0fd;
-  --a-ok:#16a34a; --a-ok-hover:#15803d; --a-danger:#d92d3a; --a-danger-soft:#fdecee;
-  --a-warn-soft:#fff6db; --a-r:10px; --a-r-sm:8px;
-}
-html:has(.admin) body{font-family:var(--a-font);font-weight:400;font-size:15px;line-height:1.45;color:var(--a-text);background:var(--a-bg)}
-html:has(.admin) ::selection{background:#cfdcf9;color:var(--a-text)}
-html:has(.admin) :focus-visible{outline:2px solid var(--a-accent);outline-offset:2px;border-radius:6px}
-html:has(.admin) input,html:has(.admin) select,html:has(.admin) textarea{caret-color:var(--a-accent)}
-html:has(.admin) .admin{background:var(--a-bg);color:var(--a-text)}
-html:has(.admin) .admin b,html:has(.admin) .admin strong,html:has(.admin) .sheet b,html:has(.admin) .sheet strong{font-weight:600}
-/* títulos: sem a fonte de jogo nem o contorno */
-html:has(.admin) .admin .d,html:has(.admin) .sheet .d,html:has(.admin) .stroke-sm{font-family:var(--a-font);font-weight:600;letter-spacing:-.01em;line-height:1.25;color:var(--a-text);-webkit-text-stroke:0;text-shadow:none}
-
-/* ---- topo ---- */
-html:has(.admin) .admin-top{background:var(--a-surface);border-bottom:1px solid var(--a-line);padding:10px 16px}
-html:has(.admin) .admin-top .row1{gap:8px}
-html:has(.admin) .admin-top .ttl h1,html:has(.admin) .admin-top h1{font-size:17px;font-weight:600}
-html:has(.admin) .admin-top .ttl .hi{margin-top:1px;color:var(--a-text-2);font-weight:400;font-size:13px;opacity:1}
-html:has(.admin) .admin-top .round,html:has(.admin) .admin-top .btn.round{width:40px;height:40px;min-height:0;border:0;background:transparent;box-shadow:none;color:var(--a-text-2)}
-html:has(.admin) .admin-top .round:hover{background:var(--a-bg);filter:none}
+/* Painel dos pais: mesmo visual do jogo, só mais compacto (cabe mais coisa na tela) */
+html:has(.admin) .admin-top{padding:10px 12px 0}
+html:has(.admin) .admin-top .round{width:38px;height:38px}
 html:has(.admin) .admin-top .round img{width:22px;height:22px}
-html:has(.admin) .admin-top .round svg{width:20px;height:20px}
-html:has(.admin) .admin-top .help-q{font-family:var(--a-font);font-size:17px;font-weight:600;border:1px solid var(--a-line-2)}
-html:has(.admin) .plan-chip{height:28px;padding:0 10px 0 6px;gap:4px;border:1px solid var(--a-line-2);background:var(--a-surface);color:var(--a-text-2);font-weight:500;font-size:13px}
-html:has(.admin) .plan-chip img{width:16px;height:16px}
-html:has(.admin) .plan-chip.warn{background:var(--a-warn-soft);border-color:#f0d58a;color:#7a5600}
-html:has(.admin) .fp-offer{border:1px solid var(--a-line);box-shadow:none;border-radius:var(--a-r);background:var(--a-surface);padding:10px 12px}
-html:has(.admin) .fp-offer span{font-weight:400;font-size:14px}
-html:has(.admin) .fp-offer>svg{width:26px;height:26px;color:var(--a-ok)}
-
-/* ---- abas: no alto (tela larga) sublinhado; no celular, barra embaixo com ícones de traço ---- */
-html:has(.admin) .tabs{margin-top:8px;gap:0;border:0}
-html:has(.admin) .tab{padding:8px 12px 10px;border:0;border-radius:0;margin:0;background:none;color:var(--a-text-2);font-weight:500;font-size:14px;border-bottom:2px solid transparent}
-html:has(.admin) .tab:hover{background:none;color:var(--a-text)}
-html:has(.admin) .tab.on{background:none;color:var(--a-accent);border-bottom-color:var(--a-accent);box-shadow:none}
-html:has(.admin) .tab svg{width:20px;height:20px;flex:0 0 auto}
-html:has(.admin) .tab img{width:20px;height:20px}
-html:has(.admin) .tab .cnt{min-width:18px;height:18px;padding:0 5px;font-size:11px;font-weight:600;border:0;background:var(--a-danger)}
-@media (max-width:759px){
-  html:has(.admin) .admin .tabs{padding:4px 2px calc(4px + var(--sab));background:var(--a-surface);border-top:1px solid var(--a-line);box-shadow:none;gap:0}
-  html:has(.admin) .admin .tab{gap:3px;padding:6px 0 4px;font-size:11px;font-weight:500;border:0;border-radius:8px;color:var(--a-text-3)}
-  html:has(.admin) .admin .tab svg{width:22px;height:22px}
-  html:has(.admin) .admin .tab.on{background:none;box-shadow:none;color:var(--a-accent)}
-  html:has(.admin) .admin .tab.on::before{content:"";position:absolute;top:-5px;left:30%;right:30%;height:2px;border-radius:2px;background:var(--a-accent)}
-  html:has(.admin) .admin .tab .cnt{top:1px;left:calc(50% + 5px)}
-  html:has(.admin) .admin-top{padding-bottom:10px}
-  html:has(.admin) .admin-body{padding-bottom:calc(84px + var(--sab))}
-}
-html:has(.admin) .admin-body{padding-top:14px}
-
-/* ---- seções: superfície branca, linha fina, sem sombra ---- */
-html:has(.admin) .box{background:var(--a-surface);border:1px solid var(--a-line);border-radius:12px;box-shadow:none;padding:16px;margin-bottom:12px}
-html:has(.admin) .box-h{margin-bottom:6px;gap:8px}
-html:has(.admin) .box-h h2{font-size:17px}
-html:has(.admin) .box p.lead,html:has(.admin) .lead{color:var(--a-text-2);font-weight:400;font-size:14px}
-html:has(.admin) .hint{color:var(--a-text-2);font-weight:400;font-size:13px}
-html:has(.admin) .sub-h{font-family:var(--a-font);font-weight:600;font-size:13px;color:var(--a-text-2);margin:16px 0 4px}
-html:has(.admin) .zero{color:var(--a-text-2);font-weight:400;font-size:14px;padding:20px 8px}
-html:has(.admin) .zero img{width:48px;height:48px;opacity:.9}
-html:has(.admin) .rate{background:var(--a-bg);color:var(--a-text-2);font-weight:500;font-size:13px;border:1px solid var(--a-line)}
-html:has(.admin) .link{color:var(--a-accent);font-weight:500}
-
-/* ---- linhas de lista ---- */
-html:has(.admin) .item{gap:12px;padding:10px 0;border-top:1px solid var(--a-line)}
-html:has(.admin) .item:first-child{border-top:0}
-html:has(.admin) .item .ic{width:40px;height:40px;border-radius:var(--a-r-sm);background:var(--a-bg)}
-html:has(.admin) .item .ic img{width:28px;height:28px}
-html:has(.admin) .item .t{font-weight:500;font-size:15px;color:var(--a-text)}
-html:has(.admin) .item .s{color:var(--a-text-2);font-weight:400;font-size:13px}
-html:has(.admin) .item .s b{color:var(--a-text);font-weight:600}
-html:has(.admin) .item .s b.tm{background:var(--a-bg);color:var(--a-text);font-weight:500}
+html:has(.admin) .admin-top .ttl h1{font-size:clamp(20px,5vw,26px)}
+html:has(.admin) .admin-top .ttl .hi{font-size:13px;margin-top:1px}
+html:has(.admin) .tabs{margin-top:8px;gap:4px}
+@media (min-width:760px){html:has(.admin) .tab{padding:6px 11px 8px;gap:5px;font-size:14px}html:has(.admin) .tab img{width:20px;height:20px}}
+html:has(.admin) .admin-body{padding-top:10px;padding-left:10px;padding-right:10px}
+@media (min-width:760px){html:has(.admin) .admin-body{padding-bottom:40px}}
+@media (max-width:759px){html:has(.admin) .admin-top{padding-bottom:8px}}
+html:has(.admin) .box{padding:12px;margin-bottom:10px;border-radius:18px;box-shadow:0 3px 0 var(--navy)}
+html:has(.admin) .box-h{margin-bottom:4px;gap:8px}
+html:has(.admin) .box-h h2{font-size:20px}
+html:has(.admin) .box p.lead{margin-bottom:6px}
+html:has(.admin) .item{padding:7px 2px;gap:10px}
+html:has(.admin) .item .ic{width:40px;height:40px;border-radius:12px}
+html:has(.admin) .item .ic img{width:30px;height:30px}
+html:has(.admin) .item .t{font-size:16px}
+html:has(.admin) .item .s{font-size:13px;margin-top:0}
 html:has(.admin) .item .btns{gap:6px}
-html:has(.admin) .grip{color:var(--a-text-3)}
-
-/* ---- botões: baixos, sem gradiente nem "degrau" ---- */
-html:has(.admin) .admin .btn,html:has(.admin) .sheet .btn{--fg:var(--a-text);min-height:38px;padding:0 14px;gap:6px;font-family:var(--a-font);font-size:14px;font-weight:500;letter-spacing:0;
-  color:var(--fg);background:var(--a-surface);border:1px solid var(--a-line-2);border-radius:var(--a-r-sm);box-shadow:none;text-shadow:none;transition:background .15s,border-color .15s}
-html:has(.admin) .admin .btn:hover,html:has(.admin) .sheet .btn:hover{filter:none;background:var(--a-bg)}
-html:has(.admin) .admin .btn:active,html:has(.admin) .sheet .btn:active{transform:none;box-shadow:none;background:#e9ecf1}
-html:has(.admin) .admin .btn.sm,html:has(.admin) .sheet .btn.sm{min-height:32px;padding:0 10px;font-size:13px;border-radius:var(--a-r-sm);box-shadow:none}
-html:has(.admin) .admin .btn img,html:has(.admin) .sheet .btn img{width:18px;height:18px}
-html:has(.admin) .admin .btn svg,html:has(.admin) .sheet .btn svg{width:16px;height:16px}
-html:has(.admin) .admin .btn.green,html:has(.admin) .sheet .btn.green{--fg:#fff;background:var(--a-ok);border-color:var(--a-ok)}
-html:has(.admin) .admin .btn.green:hover,html:has(.admin) .sheet .btn.green:hover{background:var(--a-ok-hover);border-color:var(--a-ok-hover)}
-html:has(.admin) .admin .btn.red,html:has(.admin) .sheet .btn.red{--fg:#fff;background:var(--a-danger);border-color:var(--a-danger)}
-html:has(.admin) .admin .btn.blue,html:has(.admin) .sheet .btn.blue{--fg:#fff;background:var(--a-accent);border-color:var(--a-accent)}
-html:has(.admin) .admin .btn.yellow,html:has(.admin) .sheet .btn.yellow{--fg:var(--a-text);background:#ffe27a;border-color:#f2c94c}
-html:has(.admin) .admin .btn[disabled],html:has(.admin) .sheet .btn[disabled]{filter:none;opacity:.45}
-html:has(.admin) .admin .btn.icon-only{width:32px;min-width:32px;padding:0}
-
-/* ---- Aprovar ---- */
-html:has(.admin) .pend-top{font-weight:400;color:var(--a-text-2);font-size:14px}
-html:has(.admin) .pend-kid{border-left:1px solid var(--a-line)}
-html:has(.admin) .pend-who{gap:10px}
-html:has(.admin) .pend-who .kid-av{width:36px;height:36px;border-radius:50%;border:0;box-shadow:none}
-html:has(.admin) .pend-who .kid-av img{width:28px;height:28px}
-html:has(.admin) .pend-who h2{font-size:16px}
-html:has(.admin) .pend-who .cnt{min-width:20px;height:20px;font-size:12px;font-weight:600;border:0;background:var(--a-bg);color:var(--a-text-2)}
-html:has(.admin) .item.pend-item .btns .btn{width:36px;height:36px;border-radius:50%}
-html:has(.admin) .item.pend-item .btns .btn svg{width:18px;height:18px}
-html:has(.admin) .item.pend-item .no-btn{color:var(--a-text-2)}
-html:has(.admin) .item.pend-item .no-btn:hover{color:var(--a-danger);border-color:#f3b4ba;background:var(--a-danger-soft)}
-
-/* ---- Filhos ---- */
-html:has(.admin) .kid-row{padding:10px 0;border-top:1px solid var(--a-line)}
-html:has(.admin) .kid-row:first-child{border-top:0}
-html:has(.admin) .kid-av{border:0;box-shadow:none;border-radius:50%}
-html:has(.admin) .kid-id .kid-av{width:44px;height:44px}
-html:has(.admin) .kid-id .kid-av img{width:34px;height:34px}
-html:has(.admin) .kid-id b{font-weight:500;font-size:15px}
-html:has(.admin) .kid-sum{color:var(--a-text-2);font-weight:400!important;font-size:13px!important}
-html:has(.admin) .kid-id small.lk{font-weight:500;background:var(--a-danger)}
-html:has(.admin) .kid-act .btn{font-size:13px}
-
-/* ---- Carteira e extrato ---- */
-html:has(.admin) .acct{border-top:1px solid var(--a-line)}
-html:has(.admin) .acct-who b{font-weight:500}
-html:has(.admin) .acct-bal>span{font-weight:600;font-size:18px;color:var(--a-text)}
-html:has(.admin) .acct-bal small{font-weight:400;color:var(--a-text-2)}
-html:has(.admin) .stmt-kids button{border:1px solid var(--a-line-2);font-weight:500;font-size:14px}
-html:has(.admin) .stmt-kids button.on{background:var(--a-text);border-color:var(--a-text)}
-html:has(.admin) .stmt-month{background:var(--a-bg);font-weight:400;color:var(--a-text-2)}
-html:has(.admin) .stmt-month>span:first-child{font-weight:600}
-html:has(.admin) .stmt-head{font-weight:600;font-size:11px;color:var(--a-text-3);border-bottom:1px solid var(--a-line)}
-html:has(.admin) .sday{border-top:1px solid var(--a-line)}
-html:has(.admin) .sday .dl{font-weight:500}
-html:has(.admin) .sday .amt,html:has(.admin) .dd .amt{font-weight:600}
-html:has(.admin) .sday .bal{font-weight:400}
-html:has(.admin) .sday>summary::after{border-width:0 1.5px 1.5px 0;border-color:var(--a-text-3)}
-html:has(.admin) .sday ul.dd{background:var(--a-bg)}
-html:has(.admin) .dd li{font-weight:400;font-size:14px}
-html:has(.admin) .dd li+li{border-top:1px solid var(--a-line)}
-
-/* ---- Prêmios ---- */
-html:has(.admin) .gp{font-weight:400;font-size:13px}
-html:has(.admin) .gp .bar{height:6px;background:var(--a-bg);border:0}
-html:has(.admin) .gp .bar i{background:var(--a-ok);box-shadow:none}
-
-/* ---- Ajustes (seções que abrem) ---- */
-html:has(.admin) .acc>summary{min-height:56px;padding:10px 14px}
-html:has(.admin) .acc>summary b{font-weight:500}
-html:has(.admin) .acc>summary small{font-weight:400;color:var(--a-text-2)}
-html:has(.admin) .acc-ic{width:26px;height:26px}
-html:has(.admin) .hist>summary{font-weight:500;color:var(--a-accent)}
-
-/* ---- seletor de filho e etiquetas ---- */
-html:has(.admin) .kp{height:34px;padding:0 12px 0 4px;gap:6px;border:1px solid var(--a-line-2);background:var(--a-surface);font-weight:500;font-size:14px;color:var(--a-text);box-shadow:none}
-html:has(.admin) .kp img{width:26px;height:26px}
-html:has(.admin) .kp[aria-pressed=true]{background:var(--a-accent-soft);border-color:var(--a-accent);color:var(--a-accent);box-shadow:none}
-html:has(.admin) .kid-pick.slim .kp{height:32px}
-html:has(.admin) .kp-check span{border:1px solid var(--a-line-2);font-weight:500;padding:4px 12px 4px 4px}
-html:has(.admin) .kp-check span img{width:24px;height:24px}
-html:has(.admin) .kp-check input:checked+span{background:var(--a-accent-soft);border-color:var(--a-accent);color:var(--a-accent);box-shadow:none}
-html:has(.admin) .admin .chip,html:has(.admin) .sheet .chip{height:28px;border:1px solid var(--a-line-2);background:var(--a-surface);font-weight:500;font-size:13px;color:var(--a-text)}
-html:has(.admin) .chip-btn{border:1px solid var(--a-line-2);font-weight:500;font-size:13px;color:var(--a-text)}
-
-/* ---- formulários (janelas que sobem) ---- */
-html:has(.admin) .sheet-bg{background:rgba(15,23,42,.42);backdrop-filter:none}
-html:has(.admin) .sheet{border:0;border-radius:16px 16px 0 0;box-shadow:0 -10px 40px rgba(15,23,42,.18);padding:20px 18px calc(18px + var(--sab))}
-html:has(.admin) .sheet h2{font-size:18px;margin-bottom:2px}
-html:has(.admin) .field{margin-top:14px}
-html:has(.admin) .field>label,html:has(.admin) .lab{font-weight:500;font-size:13px;color:var(--a-text-2);margin-bottom:6px}
-html:has(.admin) input[type=text],html:has(.admin) input[type=email],html:has(.admin) input[type=password],html:has(.admin) input[type=number],html:has(.admin) input[type=date],html:has(.admin) input[type=time],html:has(.admin) input[type=search],html:has(.admin) input:not([type]),html:has(.admin) select,html:has(.admin) textarea{
-  min-height:40px;padding:8px 12px;border:1px solid var(--a-line-2);border-radius:var(--a-r-sm);background:var(--a-surface);font-family:var(--a-font);font-weight:400;font-size:15px;color:var(--a-text);box-shadow:none}
-html:has(.admin) input:focus,html:has(.admin) select:focus,html:has(.admin) textarea:focus{border-color:var(--a-accent);box-shadow:0 0 0 3px #dbe6fb;outline:none;background:var(--a-surface)}
-html:has(.admin) ::placeholder{color:var(--a-text-3);font-weight:400}
-html:has(.admin) .err{color:var(--a-danger);font-weight:500;font-size:14px}
-html:has(.admin) .actions{gap:8px;margin-top:16px}
-html:has(.admin) .actions .btn{min-height:44px;font-size:15px}
-html:has(.admin) .check{gap:10px;padding:8px 10px;border-radius:var(--a-r-sm);background:var(--a-bg);font-weight:400;font-size:14px}
-html:has(.admin) .check input{width:20px;height:20px;border-radius:5px;border:1px solid var(--a-line-2)}
-html:has(.admin) .check input:checked{background:var(--a-accent);border-color:var(--a-accent)}
-html:has(.admin) .check input:checked::after{width:5px;height:10px;border-width:0 2px 2px 0}
-html:has(.admin) .check img{width:22px;height:22px}
-html:has(.admin) .seg-ctl{padding:3px;border-radius:var(--a-r-sm);background:var(--a-bg);border:1px solid var(--a-line)}
-html:has(.admin) .seg-ctl span{padding:8px 6px;border-radius:6px;font-weight:500;font-size:14px;color:var(--a-text-2)}
-html:has(.admin) .seg-ctl input:checked+span{background:var(--a-surface);color:var(--a-text);box-shadow:0 1px 2px rgba(15,23,42,.12),0 0 0 1px var(--a-line-2)}
-html:has(.admin) .picker button{border:1px solid transparent;border-radius:var(--a-r-sm);background:var(--a-bg)}
-html:has(.admin) .picker button.on{border-color:var(--a-accent);background:var(--a-accent-soft);box-shadow:none}
-html:has(.admin) .icon-btn{border:1px solid var(--a-line-2);border-radius:var(--a-r-sm);background:var(--a-surface);min-height:40px;width:48px}
-html:has(.admin) .icon-btn img{width:28px;height:28px}
-html:has(.admin) .icon-btn::after{border-top-color:var(--a-text-3)}
-html:has(.admin) .swatches button{box-shadow:0 0 0 1px var(--a-line-2)}
-html:has(.admin) .swatches button.on{box-shadow:0 0 0 2px var(--a-accent)}
-html:has(.admin) .acct:first-child{border-top:0}
-html:has(.admin) .muted{color:var(--a-text-2);font-weight:400;font-size:13px}
-html:has(.admin) .pend-kid .box-h{flex-wrap:nowrap}
-html:has(.admin) .pend-kid .box-h .btn{flex:0 0 auto}
-/* Ajustes: uma lista só, como as configurações do celular (sem um cartão para cada item) */
-html:has(.admin) .acc{padding:0;margin:0;border-radius:0;border-top-width:0}
-html:has(.admin) .acc+.acc,html:has(.admin) #alarms .acc,html:has(.admin) #alarms+.acc{margin-top:0}
-html:has(.admin) .acc:not(.acc+.acc){border-top-width:1px;border-radius:12px 12px 0 0}
-html:has(.admin) .acc:not(:has(+.acc)){border-radius:0 0 12px 12px;margin-bottom:12px}
-html:has(.admin) .acc:not(.acc+.acc):not(:has(+.acc)){border-radius:12px}
-html:has(.admin) .acc>summary{min-height:52px;padding:8px 14px;gap:12px}
-html:has(.admin) .acc>summary .acc-ic{width:22px;height:22px}
-html:has(.admin) .acc-tx b{font-size:15px;font-weight:500;color:var(--a-text)}
-html:has(.admin) .acc-tx small{font-size:13px;font-weight:400;color:var(--a-text-2)}
-html:has(.admin) .acc>summary::after{width:7px;height:7px;border-width:0 1.5px 1.5px 0;border-color:var(--a-text-3)}
-html:has(.admin) .acc[open]>summary{border-bottom:1px solid var(--a-line)}
-html:has(.admin) .acc-body{padding:12px 14px 16px}
-html:has(.admin) .acc-body .btn.red{--fg:var(--a-danger);background:var(--a-surface);border-color:#f0b8bd}
-html:has(.admin) .acc-body .btn.red:hover{background:var(--a-danger-soft)}
-html:has(.admin) .icon-btn{box-shadow:none}
+html:has(.admin) .btn.sm{min-height:36px;padding:0 12px;font-size:15px}
+html:has(.admin) .wallet-kid{padding:8px 2px}
+html:has(.admin) .wallet-kid>img{width:52px;height:52px}
+html:has(.admin) .pend-item .btn.icon-only{min-height:44px;width:44px;padding:0}
+html:has(.admin) .pend-item .btn.icon-only svg{width:20px;height:20px}
