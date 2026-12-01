@@ -27,4 +27,10 @@ Contornos de 2px, lábio de 4px nos botões (3px nos pequenos), contorno de text
 Mola com overshoot (`--spring`) para entrar e pressionar; `--out` para barras e trilhas. Momento-assinatura: ao tocar "Concluí!", a missão vira "Feito!" e as moedas voam do tile até o contador, que sobe contando. Para a criança, pendente = feito; a aprovação só aparece no painel dos pais (rejeitada vira "Refazer" e o ganho sai). Personagens flutuam devagar. Tudo é desligado com `prefers-reduced-motion`.
 
 ## Painel dos pais (e do dono)
-O painel usa o mesmo visual do jogo (os pais acharam o visual "de ferramenta" fora de contexto), só mais compacto: caixas, linhas, ícones e botões menores em `html:has(.admin)` no fim de game.css, para caber mais coisa na tela.
+Mesma identidade do jogo (o pai rejeitou o visual "de ferramenta" e o visual leve sem jogo). Regras de organização, em `html:has(.admin)` no fim de game.css:
+- **Cada item é um cartão como a missão da criança**: fundo branco, borda navy, ícone no "azulejo" dourado à esquerda, texto no meio, ações à direita.
+- **Ações = botões redondos de ícone** (`.btn.round.rb`, 42px) na mesma linha do cartão. Nunca uma fileira de botões largos com texto embaixo do item.
+- **Cabeçalho da seção**: título à esquerda, botões redondos à direita; criar = "+" verde (igual ao "+" de Missões da criança).
+- **Texto de apoio**: no máximo uma linha curta. Explicação longa vai para a Ajuda.
+- **Botões sem a sombra preta de baixo** (o pai não gostou); ficam o contorno e o brilho.
+- Filhos separados por linha pontilhada na aba Aprovar.
