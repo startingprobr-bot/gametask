@@ -1399,3 +1399,8 @@ html:has(.admin) .wallet-kid{padding:8px 2px}
 html:has(.admin) .wallet-kid>img{width:52px;height:52px}
 html:has(.admin) .pend-item .btn.icon-only{min-height:44px;width:44px;padding:0}
 html:has(.admin) .pend-item .btn.icon-only svg{width:20px;height:20px}
+/* painel dos pais mais leve: caixas sem borda nem sombra; filhos separados por linha pontilhada */
+html:has(.admin) .box{border:0;box-shadow:none;background:transparent;padding:8px 2px;border-radius:0}
+html:has(.admin) .pend-kid{border-left:0}
+html:has(.admin) .box+.box{border-top:2px dotted rgba(13,27,76,.35);padding-top:14px;margin-top:6px}
+html:has(.admin) .pend-item .btn.icon-only{flex:0 0 44px;width:44px;height:44px;min-height:44px;min-width:44px;padding:0;border-radius:50%;aspect-ratio:1}
