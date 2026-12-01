@@ -1478,3 +1478,5 @@ html:has(.admin) details.box.acc .acc-tx b{font-size:17px;font-weight:900}
 html:has(.admin) details.box.acc .acc-tx small{font-size:13px}
 html:has(.admin) details.box.acc>.acc-body{padding:0 12px 12px}
 html:has(.admin) details.box.acc .acc-body .btn:not(.rb):not(.sm){min-height:44px;font-size:17px}
+/* Tarefas: o cartão precisa de folga dos dois lados (a regra antiga zerava) */
+html:has(.admin) .tasks-box #tl .item{padding:9px 10px 9px 6px;gap:8px}
