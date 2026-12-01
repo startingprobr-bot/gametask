@@ -2266,8 +2266,11 @@ function accordion(pane) {
     const bh = $('.box-h', el); if (bh && !bh.textContent.trim() && !bh.children.length) bh.remove();
     el.classList.remove('box'); el.classList.add('acc-body');
     el.before(d); d.append(sum, el);
-    d.open = open.has(title);
-    d.addEventListener('toggle', () => { const o = new Set((store.get('gt-acc') || '').split('|').filter(Boolean)); if (d.open) { o.add(title); sfx.tap(); } else o.delete(title); store.set('gt-acc', [...o].join('|')); });
+    d.open = open.has(title) && !$('details.acc[open]', pane); // só um aberto por vez
+    d.addEventListener('toggle', () => {
+      if (d.open) { $$('details.acc[open]', pane).forEach(x => { if (x !== d) x.open = false; }); sfx.tap(); store.set('gt-acc', title); }
+      else if (!$('details.acc[open]', pane)) store.set('gt-acc', '');
+    });
   });
 }
 
