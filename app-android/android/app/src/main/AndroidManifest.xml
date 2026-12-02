@@ -29,6 +29,7 @@
         <activity
             android:name=".AlarmActivity"
             android:exported="false"
+            android:taskAffinity=""
             android:launchMode="singleTop"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
