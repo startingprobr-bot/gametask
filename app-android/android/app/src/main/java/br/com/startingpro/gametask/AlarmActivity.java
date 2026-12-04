@@ -1,7 +1,6 @@
 package br.com.startingpro.gametask;
 
 import android.app.Activity;
-import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -36,38 +35,21 @@ import java.util.Locale;
 public class AlarmActivity extends Activity {
     static final String CLOSE = "br.com.startingpro.gametask.CLOSE_ALARM";
     private static final int NAVY = Color.parseColor("#0d1b4c"), YELLOW = Color.parseColor("#ffd23f");
-    // vira true só quando a pessoa aperta "Desligar" ou o alarme termina: até lá a tela não deixa sair
-    private boolean done;
     private final BroadcastReceiver closer = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { close(); }
     };
 
     private void close() {
-        done = true;
-        try { stopLockTask(); } catch (Exception ignored) { }
         finishAndRemoveTask(); // some da lista de apps; não abre o GameTask por baixo
     }
 
-    // tela travada: voltar, menu e apps recentes não fazem nada
-    @Override public void onBackPressed() { }
-    @Override
-    public boolean dispatchKeyEvent(android.view.KeyEvent e) {
-        if (!done) {
-            int c = e.getKeyCode();
-            if (c == android.view.KeyEvent.KEYCODE_BACK || c == android.view.KeyEvent.KEYCODE_MENU || c == android.view.KeyEvent.KEYCODE_APP_SWITCH
-                || c == android.view.KeyEvent.KEYCODE_SEARCH) return true;
-        }
-        return super.dispatchKeyEvent(e);
+    // fácil de parar: o botão voltar também desliga
+    private void stop() {
+        stopService(new Intent(this, AlarmService.class));
+        close();
     }
+    @Override public void onBackPressed() { stop(); }
 
-    // se mesmo assim saírem (botão Início ou gesto), a tela volta na hora enquanto o alarme toca
-    private void comeBack() {
-        if (done || isFinishing()) return;
-        startActivity(new Intent(this, AlarmActivity.class).putExtras(getIntent())
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-    }
-    @Override protected void onUserLeaveHint() { super.onUserLeaveHint(); comeBack(); }
-    @Override protected void onPause() { super.onPause(); comeBack(); }
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
@@ -80,9 +62,7 @@ public class AlarmActivity extends Activity {
         super.onCreate(b);
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);
-            setTurnScreenOn(true);
-            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-            if (km != null) km.requestDismissKeyguard(this, null);
+            setTurnScreenOn(true); // aparece por cima do bloqueio sem pedir senha: o Desligar funciona direto
         } else {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
@@ -164,15 +144,14 @@ public class AlarmActivity extends Activity {
         off.setPadding(0, 0, 0, dp(6));
         off.setClickable(true);
         off.setFocusable(true);
-        off.setOnClickListener(v -> { done = true; stopService(new Intent(this, AlarmService.class)); close(); });
+        off.setOnClickListener(v -> stop());
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(84));
         root.addView(off, olp);
-        TextView hint = text("O alarme para sozinho em 3 minutos", 14, Color.parseColor("#a9bdf0"), false);
+        TextView hint = text("Toca uma vez e para sozinho", 14, Color.parseColor("#a9bdf0"), false);
         hint.setPadding(0, dp(12), 0, 0);
         root.addView(hint);
 
         setContentView(root);
-        try { startLockTask(); } catch (Exception ignored) { } // fixa a tela (Início e recentes ficam bloqueados) quando o Android permite
 
         IntentFilter f = new IntentFilter(CLOSE);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(closer, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(closer, f);

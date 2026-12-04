@@ -24,7 +24,7 @@ import androidx.core.app.NotificationCompat;
 
 /**
  * Toca o toque do GameTask pelo canal de ALARME (não o de notificação),
- * por isso toca mesmo com o celular no silencioso ou no vibrar. Para sozinho em 3 minutos.
+ * por isso toca mesmo com o celular no silencioso ou no vibrar. Toca uma vez e para sozinho.
  */
 public class AlarmService extends Service {
     static final String CHANNEL = "gt_alarm", STOP = "br.com.startingpro.gametask.STOP";
@@ -50,9 +50,8 @@ public class AlarmService extends Service {
         ringingCall = call;
         String dk = intent != null ? intent.getStringExtra("dk") : null;
         endAlarm = dk != null && dk.startsWith("tu"); // fim do tempo de tela: usa o som escolhido pela família
-        // fim do tempo de tela ("tu") ou de missão ("tt"): toca e fala UMA vez e desliga sozinho.
-        // A criança pode já estar em outro app sem achar o Desligar. Repetir até desligar é só para horários marcados.
-        once = call == null && dk != null && (dk.startsWith("tu") || dk.startsWith("tt"));
+        // todo alarme toca e fala UMA vez e desliga sozinho (só a ligação continua tocando)
+        once = call == null;
         String mx = intent != null ? intent.getStringExtra("mode") : null;
         mode = call != null ? "sound" : (mx != null && !mx.isEmpty() ? mx : BlockStore.mode(this)); // ligação sempre toca
         Intent full = new Intent(this, call != null ? CallActivity.class : AlarmActivity.class).putExtra("call", call).putExtra("title", title).putExtra("body", body).putExtra("icon", intent != null ? intent.getStringExtra("icon") : null)
@@ -70,15 +69,17 @@ public class AlarmService extends Service {
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         else startForeground(NOTIF, n);
 
-        // com o app aberto na tela, o Android só mostra uma faixa: abre a tela do alarme por cima, com o Desligar
-        try { startActivity(full); } catch (Exception ignored) { }
+        // celular apagado ou bloqueado: abre a tela do alarme por cima do bloqueio.
+        // Em uso (outro app aberto): fica só o pop-up da notificação no topo, com o Desligar.
+        if (call != null || !inUse()) { try { startActivity(full); } catch (Exception ignored) { } }
+        this.title = title; this.body = body;
         speech = call != null ? title : body.isEmpty() ? title : title + ". " + body;
-        on = true;
+        on = true; finished = false;
         handler.removeCallbacksAndMessages(null);
         if (mode.equals("sound")) louder();
         if (!mode.equals("silent")) vibrate();
         if (mode.equals("sound")) cycle();
-        handler.postDelayed(this::stopSelf, call != null ? 45 * 1000 : once ? 40 * 1000 : mode.equals("sound") ? 3 * 60 * 1000 : mode.equals("vibrate") ? 40 * 1000 : 90 * 1000); // ligação toca 45 s
+        handler.postDelayed(call != null ? this::stopSelf : this::ended, call != null ? 45 * 1000 : once ? 40 * 1000 : mode.equals("sound") ? 3 * 60 * 1000 : mode.equals("vibrate") ? 40 * 1000 : 90 * 1000); // ligação toca 45 s
         return START_NOT_STICKY;
     }
 
@@ -94,12 +95,43 @@ public class AlarmService extends Service {
             java.io.File mine = new java.io.File(getFilesDir(), "end_sound");
             if (endAlarm && mine.exists()) { try { player.setDataSource(mine.getAbsolutePath()); } catch (Exception e) { player.reset(); player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); player.setDataSource(this, uri); } }
             else player.setDataSource(this, uri);
-            player.setOnCompletionListener(mp -> Speaker.say(this, speech, () -> handler.postDelayed(once ? this::stopSelf : this::cycle, once ? 1500 : 900)));
+            player.setOnCompletionListener(mp -> Speaker.say(this, speech, () -> handler.postDelayed(once ? this::ended : this::cycle, once ? 1500 : 900)));
             player.prepare();
             player.start();
         } catch (Exception e) {
-            Speaker.say(this, speech, () -> handler.postDelayed(once ? this::stopSelf : this::cycle, 1500));
+            Speaker.say(this, speech, () -> handler.postDelayed(once ? this::ended : this::cycle, 1500));
         }
+    }
+
+    private String title = "", body = "";
+
+    // tela acesa e desbloqueada = a pessoa está usando o celular
+    private boolean inUse() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+            android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            return pm.isInteractive() && !km.isKeyguardLocked();
+        } catch (Exception e) { return false; }
+    }
+
+    // tocou uma vez e ninguém desligou: para o som e deixa um aviso comum na barra, para ver depois
+    private boolean finished;
+    private void ended() {
+        if (finished) return;
+        finished = true;
+        try {
+            Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
+            PendingIntent pi = open == null ? null : PendingIntent.getActivity(this, 5, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification n = new NotificationCompat.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_gt).setColor(0xFF2A6CF0)
+                .setContentTitle(title).setContentText(body)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER).setSilent(true)
+                .setContentIntent(pi).setAutoCancel(true)
+                .build();
+            stopForeground(true);
+            ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NOTIF + 1, n);
+        } catch (Exception ignored) { }
+        stopSelf();
     }
 
     // se o volume de alarme estiver baixo, sobe para um nível audível
