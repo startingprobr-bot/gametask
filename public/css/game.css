@@ -1078,6 +1078,13 @@ button.meter:active{transform:scale(.98)}
 .wiz-done img{width:36px;height:36px}
 .wiz-card #wzTest{display:block;margin:0 auto 6px}
 .wiz-card .actions{justify-content:center;margin-top:12px}
+.wiz-card .wiz-go{display:flex;width:100%;justify-content:center;margin:12px 0 2px}
+.wiz-steps li.now small{color:var(--ink)}
+.wiz-opt{margin-top:14px;padding:10px 12px;border-radius:16px;background:var(--mist)}
+.wiz-opt summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wiz-opt summary small{font-weight:700;color:var(--ink-soft)}
+.wiz-opt .wiz-steps li{border-top-color:#fff}
+.wiz-opt .hint .btn{display:flex;margin-top:8px}
 
 /* ---- Cartão da missão (v5): ícone junto ao título, etiquetas pequenas, botão embaixo no celular ---- */
 .mission .ttl{display:flex;align-items:center;gap:8px;font-size:19px;cursor:pointer}

@@ -538,50 +538,63 @@ async function soundsGroup(box, refresh) {
   accordion(sg);
 }
 
-// Assistente "Preparar este aparelho": abre sozinho no app Android enquanto faltar alguma permissão do alarme.
-// Um passo de cada vez: nome do aparelho, avisos, hora exata, tela bloqueada, bateria (e início automático na Xiaomi).
+// Assistente "Preparar este aparelho": abre sozinho no app Android enquanto faltar alguma permissão essencial.
+// Um passo de cada vez, cada um com uma frase dizendo para que serve; o botão grande abre o próximo pedido do Android.
+// Campos que um APK antigo não informa (undefined) contam como liberados.
+const WIZ_STEPS = [
+  ['notifications', 'Mostrar avisos', 'Os alarmes, os recados dos pais e as missões concluídas aparecem na tela.', 'notif'],
+  ['exact', 'Tocar na hora certa', 'Sem isso o Android pode atrasar o alarme em vários minutos.', 'exact'],
+  ['fullScreen', 'Acender a tela bloqueada', 'O alarme aparece mesmo com o celular apagado, como um despertador.', 'fullScreen'],
+  ['battery', 'Funcionar com o app fechado', 'Na tela que abrir, escolha "Permitir" (ou "Sem restrições"). Assim a economia de bateria não desliga o GameTask.', 'battery'],
+  ['mic', 'Usar o microfone', 'Só para as ligações da família pelo GameTask. Nada é gravado.', 'mic'],
+  ['install', 'Receber atualizações', 'O GameTask se atualiza sozinho com as novidades. Ligue a chave do GameTask e volte.', 'install'],
+];
+const WIZ_BLOCK = [
+  ['usage', 'Ver qual app está aberto', 'Para saber quando a criança abre um jogo. Na lista, procure GameTask e ligue a chave.', 'usage'],
+  ['overlay', 'Mostrar a tela de bloqueio', 'Para cobrir o jogo quando o tempo acabar. Ligue "Permitir exibição sobre outros apps".', 'overlay'],
+];
 let wizOpen = false;
 async function nativeWizard(force) {
   if (!GtAlarm || $('.wiz-bg') || !ME.family || !ME.access?.active || $('.sheet-bg,.msg-bg,.burst,.loader')) return;
   let st; try { st = await GtAlarm.check(); } catch { return; }
-  const missing = () => !st.notifications || !st.exact || !st.fullScreen || !st.battery;
+  const ok = (k) => k === 'autostart' ? !!store.get('gt-wz-auto') : st[k] !== false;
+  const steps = st.xiaomi ? [...WIZ_STEPS, ['autostart', 'Xiaomi: Início automático', 'Na lista que abrir, ligue o GameTask. Sem isso a Xiaomi impede o alarme de tocar com o app fechado.', 'autostart']] : WIZ_STEPS;
+  const missing = () => steps.some(x => !ok(x[0]));
   const later = +(store.get('gt-natwiz-later') || 0);
   if (!force && (!missing() || Date.now() < later)) return;
   wizOpen = true;
-  const steps = [
-    ['notifications', 'Mostrar avisos', 'Para o alarme e os recados aparecerem na tela.', 'notif', 'Permitir'],
-    ['exact', 'Tocar na hora exata', 'Sem isso, o Android atrasa o alarme.', 'exact', 'Liberar'],
-    ['fullScreen', 'Abrir por cima da tela bloqueada', 'O alarme acende a tela mesmo bloqueada.', 'fullScreen', 'Liberar'],
-    ['battery', 'Funcionar com o app fechado', 'Escolha "Permitir" para a bateria não desligar o GameTask.', 'battery', 'Liberar'],
-  ];
   const bg = document.createElement('div'); bg.className = 'sheet-bg wiz-bg';
   document.body.append(bg);
   const close = () => { wizOpen = false; bg.remove(); removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); registerFcm(); syncNativeAlarms(); };
+  const go = guard(async (what) => {
+    sfx.tap();
+    if (what === 'notif') { await GtAlarm.askNotifications(); await refresh(); }
+    else if (what === 'mic') { await GtAlarm.askMic(); await refresh(); }
+    else { if (what === 'autostart') store.set('gt-wz-auto', '1'); await GtAlarm.openSettings({ what }); }
+  });
+  const li = ([k, t, why], i, next) => `<li class="${ok(k) ? 'ok' : next === k ? 'now' : ''}"><span class="wiz-n">${ok(k) ? '✓' : i + 1}</span><span class="grow"><b>${t}</b><small>${why}</small></span></li>`;
   const paint = () => {
-    const next = steps.find(x => !st[x[0]]);
-    const done = steps.filter(x => st[x[0]]).length;
+    const next = steps.find(x => !ok(x[0]));
+    const done = steps.filter(x => ok(x[0])).length;
+    const blockOff = WIZ_BLOCK.filter(x => !ok(x[0]));
     bg.innerHTML = `<div class="wiz-card" role="dialog" aria-label="Preparar este aparelho">
       ${im('clock', 'wiz-ic')}<h2 class="d">Preparar este aparelho</h2>
-      <p class="wiz-sub">Para os alarmes e os recados tocarem aqui, mesmo com o app fechado e no silencioso.</p>
+      <p class="wiz-sub">${next ? `O Android pede cada permissão separada. São ${steps.length} passos rápidos: toque no botão, aceite e volte para cá.` : 'Tudo certo para os alarmes e recados tocarem aqui.'}</p>
       <div class="field"><label for="wzName">Nome deste aparelho</label><input id="wzName" maxlength="40" value="${esc(devLabel())}" placeholder="Tablet das crianças"></div>
-      <div class="wiz-bar"><i style="width:${done / steps.length * 100}%"></i></div>
-      <ol class="wiz-steps">${steps.map(([k, t, h, what, btn]) => `<li class="${st[k] ? 'ok' : next && next[0] === k ? 'now' : ''}">
-        <span class="wiz-n">${st[k] ? '✓' : steps.findIndex(x => x[0] === k) + 1}</span><span class="grow"><b>${t}</b>${!st[k] && next && next[0] === k ? `<small>${h}</small>` : ''}</span>
-        ${!st[k] && next && next[0] === k ? `<button class="btn green sm" data-wz="${what}">${btn}</button>` : ''}</li>`).join('')}
-      ${st.xiaomi ? `<li class="${store.get('gt-wz-auto') ? 'ok' : ''}"><span class="wiz-n">${store.get('gt-wz-auto') ? '✓' : '5'}</span><span class="grow"><b>Xiaomi: Início automático</b><small>Ligue o GameTask na lista.</small></span><button class="btn sm" data-wz="autostart">Abrir</button></li>` : ''}</ol>
-      ${missing() ? '' : `<div class="wiz-done">${im('party')}<b>Tudo pronto!</b></div><button class="btn sm" id="wzTest">Testar alarme (toca em 10 s)</button>`}
+      <div class="wiz-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}"><i style="width:${done / steps.length * 100}%"></i></div>
+      <ol class="wiz-steps">${steps.map((x, i) => li(x, i, next && next[0])).join('')}</ol>
+      ${next ? `<button class="btn green big wiz-go" data-wz="${next[3]}">Passo ${steps.indexOf(next) + 1}: ${next[1]}</button>` : `<div class="wiz-done">${im('party')}<b>Tudo pronto!</b></div><button class="btn sm" id="wzTest">Testar alarme (toca em 10 s)</button>`}
+      ${blockOff.length ? `<details class="wiz-opt"${next ? '' : ' open'}><summary><b>Bloqueio de jogos</b> <small>só no celular ou tablet das crianças</small></summary>
+        <ol class="wiz-steps">${WIZ_BLOCK.map(([k, t, why, what]) => `<li class="${ok(k) ? 'ok' : ''}"><span class="wiz-n">${ok(k) ? '✓' : '•'}</span><span class="grow"><b>${t}</b><small>${why}</small></span>${ok(k) ? '' : `<button class="btn sm" data-wz="${what}">Permitir</button>`}</li>`).join('')}</ol>
+        <p class="hint">Apareceu "configurações restritas"? Abra as informações do GameTask, toque nos três pontinhos (⋮), escolha <b>Permitir configurações restritas</b> e tente de novo. <button class="btn ghost sm" data-wz="appinfo">Abrir informações</button></p></details>` : ''}
       <div class="actions">${missing() ? '<button class="btn ghost" id="wzLater">Agora não</button>' : '<button class="btn green big" id="wzOk">Concluir</button>'}</div></div>`;
     $('#wzName', bg).onchange = (e) => { store.set('gt-dev-label', e.target.value.trim().slice(0, 40)); };
-    $$('[data-wz]', bg).forEach(b => b.onclick = guard(async () => {
-      sfx.tap();
-      if (b.dataset.wz === 'notif') { await GtAlarm.askNotifications(); await refresh(); }
-      else { if (b.dataset.wz === 'autostart') store.set('gt-wz-auto', '1'); await GtAlarm.openSettings({ what: b.dataset.wz }); }
-    }));
+    $$('[data-wz]', bg).forEach(b => b.onclick = () => go(b.dataset.wz));
     const t = $('#wzTest', bg); if (t) t.onclick = guard(async () => { await GtAlarm.test({ seconds: 10 }); toast('O alarme toca em 10 segundos. Pode bloquear a tela.'); });
     const l = $('#wzLater', bg); if (l) l.onclick = () => { store.set('gt-natwiz-later', String(Date.now() + 24 * 3600e3)); close(); };
     const o = $('#wzOk', bg); if (o) o.onclick = () => { sfx.win(); const nm = $('#wzName', bg).value.trim().slice(0, 40) || devLabel(); store.set('gt-dev-label', nm); api('PUT', '/device/label', { label: nm }).catch(() => {}); close(); toast('Aparelho pronto para os alarmes'); };
   };
-  // ao voltar das telas do Android, confere de novo
+  // ao voltar das telas do Android, confere de novo e o botão já mostra o próximo passo
   const refresh = async () => { if (document.visibilityState !== 'visible' || !bg.isConnected) return; try { st = await GtAlarm.check(); } catch {} paint(); };
   addEventListener('focus', refresh); document.addEventListener('visibilitychange', refresh);
   paint();

@@ -26,7 +26,8 @@ import org.json.JSONArray;
  * O site manda a lista de alarmes dos próximos dias (sync); o app marca cada um como despertador.
  */
 @CapacitorPlugin(name = "GtAlarm", permissions = {
-    @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
+    @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS }),
+    @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
 })
 public class AlarmPlugin extends Plugin {
 
@@ -56,7 +57,19 @@ public class AlarmPlugin extends Plugin {
         r.put("battery", pm.isIgnoringBatteryOptimizations(ctx.getPackageName()));
         r.put("xiaomi", "xiaomi".equalsIgnoreCase(Build.MANUFACTURER) || "redmi".equalsIgnoreCase(Build.BRAND) || "poco".equalsIgnoreCase(Build.BRAND));
         r.put("scheduled", AlarmScheduler.count(ctx));
+        // o resto do assistente "Preparar este aparelho": ligações, atualização sozinha e bloqueio de apps
+        r.put("mic", getPermissionState("microphone") == PermissionState.GRANTED);
+        r.put("install", Build.VERSION.SDK_INT < 26 || ctx.getPackageManager().canRequestPackageInstalls());
+        r.put("usage", usageOk(ctx));
+        r.put("overlay", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx));
         call.resolve(r);
+    }
+
+    private static boolean usageOk(Context ctx) {
+        android.app.AppOpsManager ops = (android.app.AppOpsManager) ctx.getSystemService(Context.APP_OPS_SERVICE);
+        int mode = Build.VERSION.SDK_INT >= 29 ? ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.getPackageName())
+            : ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.getPackageName());
+        return mode == android.app.AppOpsManager.MODE_ALLOWED;
     }
 
     /** Endereço deste celular no Firebase, para o servidor mandar recados com o app fechado */
@@ -76,10 +89,7 @@ public class AlarmPlugin extends Plugin {
     public void blockCheck(PluginCall call) {
         Context ctx = getContext();
         JSObject r = new JSObject();
-        android.app.AppOpsManager ops = (android.app.AppOpsManager) ctx.getSystemService(Context.APP_OPS_SERVICE);
-        int mode = Build.VERSION.SDK_INT >= 29 ? ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.getPackageName())
-            : ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.getPackageName());
-        r.put("usage", mode == android.app.AppOpsManager.MODE_ALLOWED);
+        r.put("usage", usageOk(ctx));
         r.put("overlay", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx));
         r.put("on", BlockStore.enabled(ctx));
         r.put("pin", BlockStore.hasPin(ctx));
@@ -410,6 +420,12 @@ public class AlarmPlugin extends Plugin {
 
     @PermissionCallback
     private void afterNotif(PluginCall call) { check(call); }
+
+    @PluginMethod
+    public void askMic(PluginCall call) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) { check(call); return; }
+        requestPermissionForAlias("microphone", call, "afterNotif");
+    }
 
     /** Abre a tela do Android para liberar "Alarmes e lembretes" ou "Notificações em tela cheia" */
     @PluginMethod
