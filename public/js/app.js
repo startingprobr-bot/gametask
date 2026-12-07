@@ -565,13 +565,25 @@ async function nativeWizard(force) {
   wizOpen = true;
   const bg = document.createElement('div'); bg.className = 'sheet-bg wiz-bg';
   document.body.append(bg);
-  const close = () => { wizOpen = false; bg.remove(); removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); registerFcm(); syncNativeAlarms(); };
+  let poll;
+  const close = () => { clearInterval(poll); wizOpen = false; bg.remove(); removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); registerFcm(); syncNativeAlarms(); };
   const go = guard(async (what) => {
     sfx.tap();
     if (what === 'notif') { await GtAlarm.askNotifications(); await refresh(); }
     else if (what === 'mic') { await GtAlarm.askMic(); await refresh(); }
-    else { if (what === 'autostart') store.set('gt-wz-auto', '1'); await GtAlarm.openSettings({ what }); }
+    else { if (what === 'autostart') store.set('gt-wz-auto', '1'); await GtAlarm.openSettings({ what }); watch(); }
   });
+  // a pergunta da bateria abre uma janelinha por cima do app: ao fechar, o app não recebe "voltou" (focus/visibilitychange).
+  // Por isso confere sozinho a cada segundo, por até 2 minutos, e avança assim que o Android liberar.
+  const watch = () => {
+    clearInterval(poll); let n = 0;
+    poll = setInterval(async () => {
+      if (!bg.isConnected || ++n > 120) return clearInterval(poll);
+      const was = JSON.stringify(st);
+      try { st = await GtAlarm.check(); } catch { return; }
+      if (JSON.stringify(st) !== was) paint();
+    }, 1000);
+  };
   const li = ([k, t, why], i, next) => `<li class="${ok(k) ? 'ok' : next === k ? 'now' : ''}"><span class="wiz-n">${ok(k) ? '✓' : i + 1}</span><span class="grow"><b>${t}</b><small>${why}</small></span></li>`;
   const paint = () => {
     const next = steps.find(x => !ok(x[0]));
