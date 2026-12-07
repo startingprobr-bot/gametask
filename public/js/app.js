@@ -1267,8 +1267,8 @@ function fresh(me, here, shown, later) {
 // "Jogando agora": o tempo de tela que está correndo e o app aberto no celular da criança
 function usingHtml(k) {
   const t = (k.timers || []).find(x => x.run !== null); if (!t) return '';
-  const u = k.using, verb = u?.g === 'video' ? 'Assistindo' : u?.g === 'game' ? 'Jogando' : u ? 'Usando' : 'Tempo correndo';
-  return `<div class="using">${im(t.icon, '', 'game')}<span><b>${esc(u?.app || t.title)}</b><small><i class="live"></i>${verb} · <span class="num" data-clock="${k.id}:${t.id}">${mmss(clockLeft(k.id, t))}</span></small></span></div>`;
+  const name = k.using?.app || t.title; // nome do app aberto no celular dela; sem ele, o nome do prêmio
+  return `<div class="using">${im(t.icon, '', 'game')}<b title="${esc(name)}">${esc(name)}</b><span class="tm"><i class="live"></i><span class="num" data-clock="${k.id}:${t.id}">${mmss(clockLeft(k.id, t))}</span></span></div>`;
 }
 function drawPlayers(me, kids, calm) {
   app.innerHTML = `<div class="lobby${calm ? ' calm' : ''}"><div class="rays"></div>
