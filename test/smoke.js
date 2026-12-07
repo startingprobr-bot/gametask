@@ -626,6 +626,11 @@ const step = (m) => console.log('✔', m);
     // pais bloqueiam o tempo de tela de uma criança: cronômetro para, play é recusado, o app confere pela situação
     await ok('POST', pinUrl, { action: 'start' });
     assert.equal((await ok('GET', `/api/kids/${eva}/screen`)).running.length, 1);
+    // o celular dela conta o app aberto: aparece no card; sem app (tela inicial), some
+    await ok('GET', `/api/kids/${eva}/screen?app=Minecraft&g=game`);
+    assert.deepEqual((await ok('GET', '/api/kids')).find(k => k.id === eva).using, { app: 'Minecraft', g: 'game' });
+    await ok('GET', `/api/kids/${eva}/screen`);
+    assert.equal((await ok('GET', '/api/kids')).find(k => k.id === eva).using, null);
     assert.equal((await api('POST', `/api/admin/kids/9999/lock`, { locked: true })).status, 404);
     assert.equal((await ok('POST', `/api/admin/kids/${eva}/lock`, { locked: true })).locked, true);
     let sc = (await ok('GET', `/api/kids/${eva}/screen`)); assert.equal(sc.locked, true); assert.equal(sc.running.length, 0);

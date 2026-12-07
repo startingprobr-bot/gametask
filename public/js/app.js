@@ -1241,9 +1241,7 @@ async function viewPlayers(me = ME) {
   if (cached?.length) {
     drawPlayers(me, cached); // aparece na hora com o que o celular guardou hoje
     // chegou o dado novo: só redesenha se algo mudou, e sem repetir a animação de entrada (não "pisca")
-    const look = (l) => JSON.stringify(l.map(k => [k.id, k.name, k.avatar, k.color, k.coins, k.done, k.total, k.msgs]));
-    api('GET', '/kids').then(kids => { keep.set('kids', kids); kids.forEach(k => { syncClocks(k, k.timers); syncClocks(k, k.taskTimers, 't'); }); if (here() && !$('.sheet-bg') && look(kids) !== look(cached)) drawPlayers(me, kids, true); })
-      .catch(e => { if (!e.silent) toast(plainErr(e), true); });
+    fresh(me, here, cached);
     return;
   }
   const kids = await api('GET', '/kids');
@@ -1253,13 +1251,31 @@ async function viewPlayers(me = ME) {
   if (!here()) return; // a criança já tocou num card: não cobre a tela dela com a lista
   if (!kids.length && !me.onboarded) { location.hash = '#/setup'; return; }
   drawPlayers(me, kids);
+  fresh(me, here, kids, true);
+}
+// Busca a lista de novo e só redesenha se algo mudou, sem repetir a animação de entrada (não "pisca").
+// Com o lobby aberto, confere a cada 15 s quem está usando o tempo de tela e o quê.
+function fresh(me, here, shown, later) {
+  const look = (l) => JSON.stringify(l.map(k => [k.id, k.name, k.avatar, k.color, k.coins, k.done, k.total, k.msgs, (k.timers || []).filter(t => t.run !== null).map(t => t.id), k.using]));
+  const get = () => api('GET', '/kids').then(kids => {
+    keep.set('kids', kids); kids.forEach(k => { syncClocks(k, k.timers); syncClocks(k, k.taskTimers, 't'); });
+    if (here() && !$('.sheet-bg') && look(kids) !== look(shown)) { drawPlayers(me, kids, true); shown = kids; }
+  });
+  if (!later) get().catch(e => { if (!e.silent) toast(plainErr(e), true); });
+  clearInterval(timer); timer = setInterval(() => { if (here() && document.visibilityState === 'visible') get().catch(() => {}); }, 15000);
+}
+// "Jogando agora": o tempo de tela que está correndo e o app aberto no celular da criança
+function usingHtml(k) {
+  const t = (k.timers || []).find(x => x.run !== null); if (!t) return '';
+  const u = k.using, verb = u?.g === 'video' ? 'Assistindo' : u?.g === 'game' ? 'Jogando' : u ? 'Usando' : 'Tempo correndo';
+  return `<div class="using">${im(t.icon, '', 'game')}<span><b>${esc(u?.app || t.title)}</b><small><i class="live"></i>${verb} · <span class="num" data-clock="${k.id}:${t.id}">${mmss(clockLeft(k.id, t))}</span></small></span></div>`;
 }
 function drawPlayers(me, kids, calm) {
   app.innerHTML = `<div class="lobby${calm ? ' calm' : ''}"><div class="rays"></div>
     <div class="lobby-head"><div class="lh-l">${callBtnHtml()}</div><h1 class="d stroke">GameTask</h1><div class="lh-r">${sndBtnHtml()}</div></div>
     <div class="wrap">
       ${kids.length ? `<div class="roster">${kids.map(k => `<button class="hero" data-id="${k.id}" style="--c:${esc(k.color)}" aria-label="Jogar como ${esc(k.name)}">
-        ${k.msgs ? `<span class="msg-badge" aria-label="Recado novo">${im('bell')}</span>` : ''}${im(k.avatar, 'art', 'fox')}<div class="plate"><div class="d stroke-sm">${esc(k.name)}</div><small>${k.adult ? '' : `${im('coin')}<b class="num">${num(k.coins)}</b><i class="dot"></i>`}${im('check')}<b class="num">${k.done}/${k.total}</b></small><div class="mini"><i style="width:${k.total ? k.done / k.total * 100 : 0}%"></i></div></div></button>`).join('')}</div>`
+        ${k.msgs ? `<span class="msg-badge" aria-label="Recado novo">${im('bell')}</span>` : ''}${im(k.avatar, 'art', 'fox')}${usingHtml(k)}<div class="plate"><div class="d stroke-sm">${esc(k.name)}</div><small>${k.adult ? '' : `${im('coin')}<b class="num">${num(k.coins)}</b><i class="dot"></i>`}${im('check')}<b class="num">${k.done}/${k.total}</b></small><div class="mini"><i style="width:${k.total ? k.done / k.total * 100 : 0}%"></i></div></div></button>`).join('')}</div>`
       : `<div class="empty">${im('people')}<p class="d">Peça para um adulto cadastrar os jogadores.</p></div>`}
       <div class="parent-door"><button class="btn ghost sm" id="adm">${im('lock')} Painel dos pais</button></div>
       ${NATIVE && GtAlarm?.appInfo ? '<div class="upd-row"><button type="button" class="upd-link" id="upd">Atualizar app</button></div>' : ''}

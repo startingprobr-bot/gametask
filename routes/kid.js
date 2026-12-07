@@ -17,6 +17,11 @@ async function pendingGains(kidId, sh, day) {
   return { pendingCoins: r2(pend.reduce((a, p) => a + (+p.coins || 0), 0)), pTime, pGoal };
 }
 
+// O que cada criança está usando agora, informado pelo celular dela a cada ~6 s.
+// shortcut: fica só na memória deste processo; se o servidor rodar em mais de uma instância, guardar no banco
+const usingNow = new Map();
+const usingOf = (id) => { const u = usingNow.get(id); return u && Date.now() - u.at < 20000 ? { app: u.app, g: u.g } : null; };
+
 // Lista de jogadores com o resumo do dia para o card de seleção
 router.get('/kids', async (req, res) => {
   const [kids] = await pool.query('SELECT id,name,avatar,color,adult FROM kids WHERE family_id=? AND active=1 ORDER BY adult,sort,id', [req.fid]);
@@ -35,7 +40,10 @@ router.get('/kids', async (req, res) => {
     k.msgs = m.n;
   }));
   const [runs] = await pool.query('SELECT DISTINCT kid_id FROM time_runs WHERE family_id=?', [req.fid]);
-  for (const k of kids) k.timers = runs.some(r => r.kid_id === k.id) ? (await kidTime(req.fid, k)).filter(t => t.run !== null || t.ended) : [];
+  for (const k of kids) {
+    k.timers = runs.some(r => r.kid_id === k.id) ? (await kidTime(req.fid, k)).filter(t => t.run !== null || t.ended) : [];
+    k.using = usingOf(k.id);
+  }
   const [truns] = await pool.query('SELECT DISTINCT kid_id FROM task_runs WHERE family_id=? AND day=? AND started_at IS NOT NULL', [req.fid, today()]);
   for (const k of kids) {
     k.taskTimers = [];
@@ -227,6 +235,9 @@ router.get('/sound/end', async (req, res) => {
 // Situação do tempo de tela desta criança, leve: o app Android confere sozinho, mesmo com o GameTask em segundo plano
 router.get('/kids/:id/screen', async (req, res) => {
   const kid = await ownKid(req, res); if (!kid) return;
+  // o celular da criança conta qual app está na tela (aparece no card dela)
+  const app = String(req.query.app || '').trim().slice(0, 60), g = String(req.query.g || '');
+  if (app) usingNow.set(kid.id, { app, g: ['game', 'video'].includes(g) ? g : '', at: Date.now() }); else usingNow.delete(kid.id);
   const running = kid.locked ? [] : (await kidTime(req.fid, kid)).filter(t => t.run !== null)
     .map(t => ({ reward_id: t.id, secs: Math.max(0, Math.floor(t.left * 60 - t.run)) }));
   res.json({ locked: kid.locked, running });

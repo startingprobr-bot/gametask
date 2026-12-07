@@ -165,12 +165,13 @@ public class BlockService extends Service {
         if (kid <= 0 || polling) return;
         polling = true;
         final Context ctx = getApplicationContext();
+        final String q = usingQuery();
         new Thread(() -> {
             java.net.HttpURLConnection c = null;
             try {
                 String cookie = android.webkit.CookieManager.getInstance().getCookie(BASE);
                 if (cookie == null || cookie.isEmpty()) return;
-                c = (java.net.HttpURLConnection) new java.net.URL(BASE + "/api/kids/" + kid + "/screen").openConnection();
+                c = (java.net.HttpURLConnection) new java.net.URL(BASE + "/api/kids/" + kid + "/screen" + q).openConnection();
                 c.setConnectTimeout(6000); c.setReadTimeout(8000);
                 c.setRequestProperty("Cookie", cookie);
                 if (c.getResponseCode() != 200) return;
@@ -196,6 +197,21 @@ public class BlockService extends Service {
                 polling = false;
             }
         }).start();
+    }
+
+    /** "?app=Nome&g=game" do app que a criança está usando (vazio no GameTask, na tela inicial ou com a tela apagada), para o card dela */
+    private String usingQuery() {
+        try {
+            if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) return "";
+            String top = foreground();
+            if (top != null) current = top;
+            if (current.isEmpty() || current.equals(getPackageName())) return "";
+            android.content.pm.PackageManager pm = getPackageManager();
+            android.content.pm.ResolveInfo home = pm.resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
+            if (home != null && current.equals(home.activityInfo.packageName)) return "";
+            String label = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(current, 0)));
+            return "?app=" + java.net.URLEncoder.encode(label, "UTF-8") + "&g=" + BlockStore.groups(this).optString(current, "");
+        } catch (Exception e) { return ""; }
     }
 
     /** último app que veio para a frente nos últimos segundos */
