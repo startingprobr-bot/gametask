@@ -62,7 +62,7 @@ public class BlockActivity extends androidx.fragment.app.FragmentActivity {
         if (Bio.available(this)) {
             TextView fp = button("Usar digital", "#ffffff", "#e3ecff", NAVY);
             fp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-            fp.setOnClickListener(v -> Bio.prompt(this, "Liberar este app", "Use a digital de um responsável", this::openUnlocked, (m) -> { }));
+            fp.setOnClickListener(v -> askBio(root));
             LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(64));
             fl.topMargin = dp(14);
             root.addView(fp, fl);
@@ -72,6 +72,14 @@ public class BlockActivity extends androidx.fragment.app.FragmentActivity {
         parent.setOnClickListener(v -> askPin(root));
         root.addView(parent);
         setContentView(root);
+        // com digital cadastrada, o pedido do dedo já abre sozinho (só na 1ª abertura, não ao voltar do PIN)
+        if (b == null && Bio.available(this)) root.post(() -> askBio(root));
+    }
+
+    // "Usar o PIN" ou fechar a janela da digital leva ao teclado do PIN
+    private void askBio(LinearLayout root) {
+        Bio.prompt(this, "Liberar este app", "Use a digital de um responsável", this::openUnlocked,
+            (m) -> { if ("Cancelado".equals(m)) askPin(root); });
     }
 
     // PIN de desbloqueio com teclado grande: libera este app até a tela bloquear
