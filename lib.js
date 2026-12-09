@@ -1,5 +1,5 @@
 const { pool } = require('./db');
-const { r2 } = require('./util');
+const { r2, today, taskOnDay } = require('./util');
 
 // Tarefas ativas de um jogador. all_kids: 1 = todos os filhos, 2 = toda a família (adultos também), 0 = só os escolhidos
 async function kidTasks(fid, kidId) {
@@ -13,7 +13,6 @@ async function kidTasks(fid, kidId) {
 // Tarefas do jogador em `day`. A que "passa para o dia seguinte" some depois do dia em que foi feita
 // (se o pai rejeitar, ela volta a aparecer).
 async function dayTasks(fid, kidId, day) {
-  const { taskOnDay } = require('./util');
   const list = (await kidTasks(fid, kidId)).filter(t => taskOnDay(t, day));
   const carry = list.filter(t => t.carry && !t.repeat_weekly && t.type === 'one_off').map(t => t.id);
   if (!carry.length) return list;
@@ -22,9 +21,10 @@ async function dayTasks(fid, kidId, day) {
   return list.filter(t => !gone.has(t.id));
 }
 
-// Valor de cada recompensa por tarefa: tempo = total ÷ nº de tarefas vinculadas; meta por tarefas = +1.
+// Valor de cada recompensa por tarefa em `day`: tempo = total ÷ nº de tarefas vinculadas QUE CAEM NESSE DIA
+// (a tarefa de sábado não tira tempo da semana); meta por tarefas = +1.
 // Retorna { taskId: [{reward, value}] }
-async function shares(fid, kidId) {
+async function shares(fid, kidId, day = today()) {
   const tasks = await kidTasks(fid, kidId);
   const ids = tasks.map(t => t.id);
   const out = {};
@@ -32,11 +32,12 @@ async function shares(fid, kidId) {
   const [links] = await pool.query(
     `SELECT tr.task_id, r.* FROM task_rewards tr JOIN rewards r ON r.id=tr.reward_id
      WHERE r.family_id=? AND r.active=1 AND (r.kid_id IS NULL OR r.kid_id=?) AND tr.task_id IN (?)`, [fid, kidId, ids]);
+  const onDay = new Set(tasks.filter(t => taskOnDay(t, day)).map(t => t.id));
   const count = {};
-  links.forEach(l => { count[l.id] = (count[l.id] || 0) + 1; });
+  links.forEach(l => { if (onDay.has(l.task_id)) count[l.id] = (count[l.id] || 0) + 1; });
   for (const l of links) {
     let value = 0;
-    if (l.kind === 'time') value = r2(l.total_value / count[l.id]);
+    if (l.kind === 'time') value = r2(l.total_value / (count[l.id] || 1));
     else if (l.goal_mode === 'tasks') value = 1;
     else continue; // meta em moedas não depende de tarefa
     (out[l.task_id] ||= []).push({ reward_id: l.id, title: l.title, icon: l.icon, kind: l.kind, unit: l.unit, value });
@@ -69,7 +70,7 @@ async function approve(fid, completionId) {
   // Reserva a aprovação: se outro toque já aprovou, nenhuma linha muda e paramos aqui.
   const [claim] = await pool.query(`UPDATE completions SET status='approved', decided_at=NOW() WHERE id=? AND status='pending'`, [c.id]);
   if (!claim.affectedRows) return false;
-  const sh = (await shares(fid, c.kid_id))[c.task_id] || [];
+  const sh = (await shares(fid, c.kid_id, c.day))[c.task_id] || [];
   const rows = [];
   if (c.coins > 0) rows.push([fid, c.kid_id, 'coin', null, c.coins, c.day, c.id, c.title]);
   for (const s of sh) rows.push([fid, c.kid_id, s.kind === 'time' ? 'time' : 'goal', s.reward_id, s.value, c.day, c.id, c.title]);

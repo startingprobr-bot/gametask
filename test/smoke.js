@@ -107,6 +107,10 @@ const step = (m) => console.log('✔', m);
     for (let i = 10; i < 20; i++) ids.push((await ok('POST', '/api/admin/tasks', { title: 'Tarefa ' + i, type: 'daily', all_kids: true, reward_ids: [game] })).id);
     home = await ok('GET', `/api/kids/${eva}/home`);
     assert.equal(home.tasks[0].rewards.find(r => r.reward_id === game).value, 1); step('20 min ÷ 20 tarefas = 1 min cada');
+    // tarefa de outro dia (ex.: só no sábado) vinculada ao mesmo prêmio não diminui o tempo das tarefas de hoje
+    await ok('POST', '/api/admin/tasks', { title: 'Só em outro dia', type: 'one_off', date: '2000-01-01', all_kids: true, reward_ids: [game] });
+    home = await ok('GET', `/api/kids/${eva}/home`);
+    assert.equal(home.tasks[0].rewards.find(r => r.reward_id === game).value, 1); step('tarefa de outro dia não divide o tempo de hoje');
 
     // esporádica de outro dia não aparece; com all_kids=false só vai para quem foi escolhido
     await ok('POST', '/api/admin/tasks', { title: 'Jiu-jitsu', type: 'one_off', date: '2000-01-01', time: '18:00', coins: 3, all_kids: true });
@@ -259,7 +263,7 @@ const step = (m) => console.log('✔', m);
     // ordem por filho: tarefa sem horário acima de uma de 09:00 ganha "até 09:00"
     const nine = (await ok('POST', '/api/admin/tasks', { title: 'Escola', type: 'daily', time: '09:00', all_kids: true })).id;
     let o = await ok('GET', `/api/admin/kids/${eva}/order`), order = o.ids;
-    assert.equal(order.length, 22); assert.equal(o.custom, false); // inclui a de dia marcado (Jiu-jitsu), que só aparece no dia
+    assert.equal(order.length, 23); assert.equal(o.custom, false); // inclui as de dia marcado (Jiu-jitsu, "Só em outro dia"), que só aparecem no dia
     order = [ids[5], nine, ...order.filter(x => x !== ids[5] && x !== nine)];
     await ok('PUT', `/api/admin/kids/${eva}/order`, { ids: [...order, onlyBer] }); // tarefa de outro filho é ignorada
     home = await ok('GET', `/api/kids/${eva}/home`);

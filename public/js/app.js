@@ -1925,7 +1925,7 @@ async function adminTasks(pane, refresh) {
       $('[data-hint]', f).textContent = f.all_kids.value === '1' ? 'Todos os filhos, inclusive os que entrarem depois.' : f.all_kids.value === '2' ? 'Filhos e adultos que participam da rotina. Adultos não ganham moedas.' : '';
       $$('[name=rw]', f).forEach(c => {
         const n = +c.dataset.n + (c.checked && c.dataset.linked === '0' ? 1 : 0) - (!c.checked && c.dataset.linked === '1' ? 1 : 0);
-        c.parentElement.querySelector('[data-pv]').textContent = !c.checked ? '' : c.dataset.k === 'time' ? `${num(c.dataset.t / n)} ${c.dataset.u} cada (${n} tarefas)` : '+1 na meta';
+        c.parentElement.querySelector('[data-pv]').textContent = !c.checked ? '' : c.dataset.k === 'time' ? `${num(c.dataset.t)} ${c.dataset.u} divididos entre as tarefas de cada dia` : '+1 na meta';
       });
     };
     f.addEventListener('change', upd); upd();
@@ -2079,7 +2079,7 @@ async function adminRewards(pane, refresh) {
   const kidsOnly = allKids.filter(k => k.active && !k.adult);
   pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Prêmios</h2><button class="btn green round rb" id="new" aria-label="Novo prêmio" title="Novo prêmio">${SVG.plus}</button></div>
     ${rewards.length ? `<div class="list">${rewards.map(r => `<div class="item ${r.active ? '' : 'off'}"><div class="ic">${im(r.icon, '', 'game')}</div><div class="grow"><div class="t">${esc(r.title)}</div>
-      <div class="s">${r.kind === 'time' ? `${num(r.total_value)} ${esc(r.unit)} por dia · ${pl(r.task_count, 'tarefa', 'tarefas')}${r.task_count ? ` · ${num(r.total_value / r.task_count)} ${esc(r.unit)} cada` : ''}` : `Meta: ${num(r.total_value)} ${r.goal_mode === 'coins' ? 'moedas' : 'missões'}`}${r.kid_id ? ` · <b>só para ${esc(r.kid_name || '?')}</b>` : ''}</div>
+      <div class="s">${r.kind === 'time' ? `${num(r.total_value)} ${esc(r.unit)} por dia · ${pl(r.task_count, 'tarefa', 'tarefas')}${r.task_count ? ' · divididos entre as tarefas de cada dia' : ''}` : `Meta: ${num(r.total_value)} ${r.goal_mode === 'coins' ? 'moedas' : 'missões'}`}${r.kid_id ? ` · <b>só para ${esc(r.kid_name || '?')}</b>` : ''}</div>
       ${r.kind === 'goal' && r.active ? `<div class="gprog">${prog(r).map(({ k, g }) => `<div class="gp"><span class="gn">${esc(k.name)}</span><span class="bar"><i style="width:${Math.min(100, g.progress / g.target * 100).toFixed(1)}%"></i></span><span class="num">${num(g.progress)}/${num(g.target)}</span>${g.ready && full() ? `<button class="btn green sm" data-redeem="${k.id}:${r.id}">Entregar</button>` : ''}</div>`).join('')}</div>` : ''}</div>
       <div class="btns">${r.kind === 'time' && r.active && wal.kids.length ? `<button class="btn ghost round rb" data-give="${r.id}" aria-label="Dar minutos" title="Dar minutos">${im('gift')}</button><button class="btn ghost round rb" data-use="${r.id}" aria-label="Tempo usado" title="Tempo usado">${im('stopwatch')}</button>` : ''}<button class="btn ghost round rb" data-e="${r.id}" aria-label="Editar ${esc(r.title)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('gift', 'Crie tempo de videogame, YouTube ou uma meta como ir ao parque.')}</section>`;
   const form = (r = { title: '', icon: 'game', kind: 'time', unit: 'min', total_value: 20, goal_mode: 'tasks', active: 1 }) => `
