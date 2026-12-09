@@ -10,6 +10,7 @@ public class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         String action = intent.getAction() == null ? "" : intent.getAction();
+        if (action.equals(BlockService.WATCH)) { BlockService.sync(ctx); return; } // religa o vigia do bloqueio se alguém parou
         if (action.equals(Intent.ACTION_BOOT_COMPLETED) || action.equals("android.intent.action.MY_PACKAGE_REPLACED")
             || action.equals("android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED")) {
             AlarmScheduler.scheduleSaved(ctx);

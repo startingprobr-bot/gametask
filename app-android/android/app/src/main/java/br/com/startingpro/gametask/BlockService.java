@@ -1,5 +1,6 @@
 package br.com.startingpro.gametask;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -40,8 +41,25 @@ public class BlockService extends Service {
         try { c.startService(new Intent(c, BlockService.class).setAction("POLL")); } catch (Exception ignored) { }
     }
 
+    static final String WATCH = "br.com.startingpro.gametask.WATCH";
+
+    /** Alarme a cada minuto que religa o vigia. O "Parar" dos apps ativos (Android 13+) mata o serviço;
+     *  o alarme fica marcado no sistema e liga de novo. Sem bloqueio ativo, o alarme é desmarcado. */
+    static void watch(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(ALARM_SERVICE);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 0x6A7C, new Intent(c, AlarmReceiver.class).setAction(WATCH),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        if (!BlockStore.needService(c)) { am.cancel(pi); return; }
+        long at = System.currentTimeMillis() + 60000;
+        try {
+            if (AlarmScheduler.canExact(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        } catch (Exception ignored) { }
+    }
+
     static void sync(Context c) {
         Intent i = new Intent(c, BlockService.class);
+        watch(c);
         if (!BlockStore.needService(c)) { c.stopService(i); return; }
         try { if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i); } catch (Exception ignored) { }
     }
@@ -70,6 +88,7 @@ public class BlockService extends Service {
         }
         h.removeCallbacksAndMessages(null);
         h.post(tick);
+        watch(this);
         return START_STICKY;
     }
 
