@@ -1,9 +1,10 @@
 ﻿# GameTask - ponte com o ActivityWatch
-# Le no ActivityWatch deste computador o que foi usado (so o tempo com alguem mexendo) e manda para o GameTask.
-# Instalado pelo arquivo GameTask-PC.cmd que o painel dos pais baixa. Roda sozinho a cada 5 minutos.
-#   -Instalar -Chave X -Base URL : guarda a chave, cria a tarefa agendada e manda o primeiro envio
-#   -Remover                     : tira a tarefa e apaga a pasta
-#   (sem parametro)              : um envio (e o que a tarefa agendada roda)
+# Pergunta quem vai usar o computador e manda para o GameTask o que cada filho usou (lido no ActivityWatch,
+# so o tempo com alguem mexendo). O tempo do responsavel (entra com o PIN dos pais) nao e enviado.
+# Instalado pelo arquivo GameTask-PC.cmd que o painel dos pais baixa.
+#   -Instalar -Chave X -Base URL : guarda a chave, cria a tarefa agendada e liga
+#   -Remover                     : para, tira a tarefa e apaga a pasta
+#   (sem parametro)              : fica rodando (a tarefa agendada chama a cada 5 min; se ja esta rodando, sai)
 param([switch]$Instalar, [switch]$Remover, [string]$Chave, [string]$Base)
 
 $ErrorActionPreference = 'Stop'
@@ -12,14 +13,29 @@ $Pasta = Join-Path $env:LOCALAPPDATA 'GameTask'
 $Estado = Join-Path $Pasta 'estado.json'
 $Tarefa = 'GameTask - tempo no computador'
 $AW = 'http://localhost:5600/api/0'
+$Parado = 600      # 10 min sem mexer: quem chegar depois precisa dizer quem e
+$ParadoPais = 180  # responsavel: 3 min (o ActivityWatch tambem para de contar com 3 min parado)
 
 function Ler-Estado { if (Test-Path $Estado) { Get-Content $Estado -Raw -Encoding UTF8 | ConvertFrom-Json } }
-function Gravar-Estado($s) { New-Item -ItemType Directory -Force $Pasta | Out-Null; $s | ConvertTo-Json | Set-Content $Estado -Encoding UTF8 }
+function Gravar-Estado($s) { New-Item -ItemType Directory -Force $Pasta | Out-Null; ConvertTo-Json -InputObject $s -Depth 4 | Set-Content $Estado -Encoding UTF8 }
+function Em-Utc($x) { [DateTimeOffset]::Parse([string]$x).UtcDateTime }
+
+# Quem esta usando, a partir de que hora: kid > 0 = filho, 0 = responsavel, -1 = ninguem disse (nao envia)
+function Marcar([int]$kid, [DateTime]$quando) {
+  $s = Ler-Estado
+  $desde = Em-Utc $s.desde
+  $lista = @(@($s.quem) | Where-Object { $_ })
+  $velhas = @($lista | Where-Object { (Em-Utc $_.ini) -le $desde })
+  $lista = @(@($velhas | Select-Object -Last 1) + @($lista | Where-Object { (Em-Utc $_.ini) -gt $desde }) + @([pscustomobject]@{ ini = $quando.ToString('o'); kid = $kid }) |
+    Sort-Object { Em-Utc $_.ini })
+  $s | Add-Member -Force -NotePropertyName quem -NotePropertyValue $lista
+  Gravar-Estado $s
+}
 
 function Enviar {
   $s = Ler-Estado
   if (-not $s) { throw 'Computador ainda nao ligado. Baixe o arquivo de novo no painel dos pais do GameTask.' }
-  $ini = [DateTimeOffset]::Parse($s.desde).UtcDateTime
+  $ini = Em-Utc $s.desde
   $fim = [DateTime]::UtcNow
   $q = @{
     timeperiods = @($ini.ToString('o') + '/' + $fim.ToString('o'))
@@ -34,24 +50,26 @@ function Enviar {
   $r = Invoke-RestMethod -Method Post -Uri "$AW/query/" -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($q)) -TimeoutSec 30
   $eventos = @($r)
   if ($eventos.Count -eq 1 -and $eventos[0] -is [Array]) { $eventos = @($eventos[0]) } # [[...]] -> [...]
+  $marcas = @(@($s.quem) | Where-Object { $_ } | ForEach-Object { @{ t = (Em-Utc $_.ini); k = [int]$_.kid } })
 
-  # junta trechos seguidos do mesmo programa e titulo (pausas menores que 1 minuto)
+  # junta trechos seguidos da mesma pessoa, programa e titulo (pausas menores que 1 minuto)
   $trechos = New-Object System.Collections.ArrayList
   $cur = $null
   foreach ($e in $eventos) {
     if (-not $e.data) { continue }
-    $t = [DateTimeOffset]::Parse([string]$e.timestamp).UtcDateTime
+    $t = Em-Utc $e.timestamp
     $d = [double]$e.duration
     $app = [string]$e.data.app; $tit = [string]$e.data.title
-    if ($cur -and $cur.app -eq $app -and $cur.title -eq $tit -and ($t - $cur.fim).TotalSeconds -lt 60) {
+    $k = -1; foreach ($m in $marcas) { if ($m.t -le $t) { $k = $m.k } else { break } }
+    if ($cur -and $cur.kid -eq $k -and $cur.app -eq $app -and $cur.title -eq $tit -and ($t - $cur.fim).TotalSeconds -lt 60) {
       $cur.secs += $d; $cur.fim = $t.AddSeconds($d); continue
     }
-    $cur = @{ app = $app; title = $tit; ini = $t; fim = $t.AddSeconds($d); secs = $d }
+    $cur = @{ kid = $k; app = $app; title = $tit; ini = $t; fim = $t.AddSeconds($d); secs = $d }
     [void]$trechos.Add($cur)
   }
-  $envio = @($trechos | Where-Object { $_.secs -ge 10 } | ForEach-Object {
+  $envio = @($trechos | Where-Object { $_.secs -ge 10 -and $_.kid -gt 0 } | ForEach-Object {
     $ti = $_.title; if ($ti.Length -gt 200) { $ti = $ti.Substring(0, 200) }
-    @{ start = $_.ini.ToString('o'); secs = [int][Math]::Round($_.secs); app = $_.app; title = $ti }
+    @{ start = $_.ini.ToString('o'); secs = [int][Math]::Round($_.secs); app = $_.app; title = $ti; kid = $_.kid }
   })
 
   # manda em partes de 150 (o ultimo trecho vai de novo na proxima vez, com a duracao atualizada)
@@ -66,14 +84,119 @@ function Enviar {
     $i += 150
   } while ($i -lt $envio.Count)
 
+  $s = Ler-Estado # Marcar pode ter mudado a lista
   if ($trechos.Count) { $s.desde = $trechos[$trechos.Count - 1].ini.ToString('o') }
   else { $s.desde = $fim.AddMinutes(-2).ToString('o') }
   Gravar-Estado $s
   return $envio.Count
 }
 
+# Confere no GameTask o PIN escolhido. Devolve '' (certo), a mensagem de erro, ou $null (sem internet)
+function Conferir($s, $pedido) {
+  $corpo = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $pedido -Compress))
+  try {
+    Invoke-RestMethod -Method Post -Uri "$($s.base)/api/pc/who" -Headers @{ Authorization = "Bearer $($s.chave)" } -ContentType 'application/json; charset=utf-8' -Body $corpo -TimeoutSec 10 | Out-Null
+    return ''
+  } catch {
+    $r = $_.Exception.Response
+    if (-not $r) { return $null }
+    try { return (ConvertFrom-Json (New-Object IO.StreamReader($r.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd()).error } catch { return 'Não deu certo. Tente de novo.' }
+  }
+}
+
+# A janela "Quem vai usar o computador?": cobre a tela ate alguem responder. Devolve o kid (0 = responsavel)
+function Perguntar {
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $s = Ler-Estado
+  try {
+    $filhos = @((Invoke-RestMethod "$($s.base)/api/pc/who" -Headers @{ Authorization = "Bearer $($s.chave)" } -TimeoutSec 10).kids)
+    $s | Add-Member -Force -NotePropertyName filhos -NotePropertyValue $filhos; Gravar-Estado $s
+  } catch { $filhos = @(@($s.filhos) | Where-Object { $_ }) } # sem internet: a lista da ultima vez
+
+  $navy = [Drawing.Color]::FromArgb(27, 31, 59)
+  $fonte = { param($tam, $negrito) New-Object Drawing.Font('Segoe UI', $tam, $(if ($negrito) { [Drawing.FontStyle]::Bold } else { [Drawing.FontStyle]::Regular })) }
+  $f = New-Object Windows.Forms.Form
+  $f.FormBorderStyle = 'None'; $f.WindowState = 'Maximized'; $f.TopMost = $true; $f.ShowInTaskbar = $false
+  $f.BackColor = $navy; $f.ForeColor = [Drawing.Color]::White; $f.Text = 'GameTask'
+  $script:resposta = $null; $script:alvo = $null
+  # so fecha respondendo (desligar ou sair do Windows continua funcionando)
+  $f.Add_FormClosing({ if ($_.CloseReason -eq 'UserClosing' -and $null -eq $script:resposta) { $_.Cancel = $true } })
+
+  $p = New-Object Windows.Forms.Panel; $p.Size = New-Object Drawing.Size(760, 460); $f.Controls.Add($p)
+  $centro = { $p.Left = [Math]::Max(0, ($f.ClientSize.Width - $p.Width) / 2); $p.Top = [Math]::Max(0, ($f.ClientSize.Height - $p.Height) / 2) }
+  $f.Add_Resize($centro); $f.Add_Shown({ & $centro; $f.Activate() })
+  $novo = { param($tipo, $txt, $tam, $neg, $x, $y, $w, $h) $c = New-Object "Windows.Forms.$tipo"; $c.Text = $txt; $c.Font = & $fonte $tam $neg
+    $c.SetBounds($x, $y, $w, $h); $p.Controls.Add($c); $c }
+
+  $titulo = & $novo Label 'Quem vai usar o computador?' 26 $true 0 0 760 56; $titulo.TextAlign = 'MiddleCenter'
+  $sub = & $novo Label 'O tempo de cada um aparece no GameTask.' 13 $false 0 58 760 30; $sub.TextAlign = 'MiddleCenter'; $sub.ForeColor = [Drawing.Color]::Silver
+  $lista = New-Object Windows.Forms.FlowLayoutPanel; $lista.SetBounds(0, 110, 760, 330); $p.Controls.Add($lista)
+
+  # PIN (responsavel sempre; filho so se os pais deram um PIN a ele)
+  $pinBox = New-Object Windows.Forms.Panel; $pinBox.SetBounds(180, 110, 400, 300); $pinBox.Visible = $false; $p.Controls.Add($pinBox)
+  $mk = { param($tipo, $txt, $tam, $neg, $x, $y, $w, $h) $c = New-Object "Windows.Forms.$tipo"; $c.Text = $txt; $c.Font = & $fonte $tam $neg
+    $c.SetBounds($x, $y, $w, $h); $pinBox.Controls.Add($c); $c }
+  $pinTit = & $mk Label '' 16 $true 0 0 400 34; $pinTit.TextAlign = 'MiddleCenter'
+  $pin = & $mk TextBox '' 24 $false 100 44 200 50; $pin.UseSystemPasswordChar = $true; $pin.TextAlign = 'Center'; $pin.MaxLength = 8
+  $erro = & $mk Label '' 12 $false 0 104 400 30; $erro.TextAlign = 'MiddleCenter'; $erro.ForeColor = [Drawing.Color]::FromArgb(255, 150, 150)
+  $entrar = & $mk Button 'Entrar' 14 $true 60 140 135 50; $entrar.BackColor = [Drawing.Color]::FromArgb(80, 200, 120); $entrar.ForeColor = $navy; $entrar.FlatStyle = 'Flat'
+  $voltar = & $mk Button 'Voltar' 14 $false 205 140 135 50; $voltar.FlatStyle = 'Flat'
+
+  # Enter só vale na tela do PIN; na lista, só o clique escolhe (uma tecla apertada sem querer não escolhe ninguém)
+  $mostrarLista = { $f.AcceptButton = $null; $script:alvo = $null; $pinBox.Visible = $false; $lista.Visible = $true; $sub.Text = 'O tempo de cada um aparece no GameTask.' }
+  $voltar.Add_Click($mostrarLista)
+  $f.KeyPreview = $true
+  $f.Add_KeyDown({ if ($_.KeyCode -eq 'Escape' -and $pinBox.Visible) { & $mostrarLista } })
+  $entrar.Add_Click({
+    $a = $script:alvo
+    if (-not $a) { return }
+    $pedido = if ($a.kid -eq 0) { @{ parent = $true; pin = $pin.Text } } else { @{ kid = $a.kid; pin = $pin.Text } }
+    $erro.Text = 'Conferindo...'; $f.Refresh()
+    $r = Conferir $s $pedido
+    # shortcut: sem internet o PIN do filho nao e conferido (so o dos pais); se virar problema, guardar o hash no computador
+    if ($r -eq '' -or ($null -eq $r -and $a.kid -gt 0)) { $script:resposta = $a.kid; $f.Close(); return }
+    $erro.Text = $(if ($null -eq $r) { 'Sem internet: o responsável precisa de internet para entrar.' } else { $r })
+    $pin.Text = ''; $pin.Focus()
+  })
+  $escolher = { param($kid, $nome, $comPin)
+    if (-not $comPin) { $script:resposta = $kid; $f.Close(); return }
+    $script:alvo = @{ kid = $kid }
+    $pinTit.Text = $(if ($kid -eq 0) { 'PIN dos pais' } else { "PIN de $nome" })
+    $erro.Text = ''; $pin.Text = ''; $lista.Visible = $false; $pinBox.Visible = $true; $sub.Text = $nome; $f.AcceptButton = $entrar; $pin.Focus()
+  }
+  $botao = { param($nome, $cor, $kid, $comPin)
+    $b = New-Object Windows.Forms.Button; $b.Text = $nome; $b.Font = & $fonte 18 $true; $b.Size = New-Object Drawing.Size(240, 96)
+    $b.Margin = New-Object Windows.Forms.Padding(5); $b.FlatStyle = 'Flat'; $b.BackColor = $cor; $b.ForeColor = $navy; $b.Cursor = 'Hand'; $b.TabStop = $false
+    $b.Tag = @{ kid = $kid; nome = $nome; pin = $comPin }
+    $b.Add_Click({ $t = $this.Tag; & $escolher $t.kid $t.nome $t.pin })
+    $lista.Controls.Add($b)
+  }
+  foreach ($k in $filhos) {
+    $cor = [Drawing.Color]::FromArgb(255, 209, 102); try { $cor = [Drawing.ColorTranslator]::FromHtml([string]$k.color) } catch {}
+    & $botao ([string]$k.name) $cor ([int]$k.id) ([bool]$k.has_pin)
+  }
+  & $botao 'Responsável' ([Drawing.Color]::FromArgb(200, 205, 230)) 0 $true
+
+  # fica por cima: se minimizarem ou outra janela passar na frente, volta
+  $relogio = New-Object Windows.Forms.Timer; $relogio.Interval = 1500
+  $relogio.Add_Tick({ $f.TopMost = $true; if ($f.WindowState -ne 'Maximized') { $f.WindowState = 'Maximized' }; if (-not $f.ContainsFocus) { $f.Activate() } })
+  $relogio.Start()
+  [void]$f.ShowDialog()
+  $relogio.Stop(); $f.Dispose()
+  if ($null -eq $script:resposta) { return -1 }
+  return [int]$script:resposta
+}
+
+# Para a ponte que estiver rodando (menos esta)
+function Parar-Ponte {
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*GameTask\ponte.ps1*' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
 if ($Remover) {
   Unregister-ScheduledTask -TaskName $Tarefa -Confirm:$false -ErrorAction SilentlyContinue
+  Parar-Ponte
   Remove-Item $Pasta -Recurse -Force -ErrorAction SilentlyContinue
   Write-Host 'GameTask desligado deste computador.'
   return
@@ -81,33 +204,63 @@ if ($Remover) {
 
 if ($Instalar) {
   if (-not $Chave -or -not $Base) { Write-Host 'Faltou a chave. Baixe o arquivo de novo no painel dos pais do GameTask.' -ForegroundColor Red; return }
-  # comeca do inicio de hoje: o painel ja mostra o que foi usado hoje
-  Gravar-Estado ([pscustomobject]@{ chave = $Chave; base = $Base.TrimEnd('/'); desde = ([DateTimeOffset](Get-Date).Date).ToString('o') })
+  Parar-Ponte
+  # comeca de agora: antes, ninguem disse quem estava usando
+  Gravar-Estado ([pscustomobject]@{ chave = $Chave; base = $Base.TrimEnd('/'); desde = [DateTime]::UtcNow.ToString('o'); quem = @() })
 
-  # roda escondido (sem piscar janela) a cada 5 minutos, nesta conta do Windows, sem precisar de administrador
+  # a tarefa chama a ponte escondida (sem piscar janela) a cada 5 min, nesta conta do Windows, sem administrador
   $vbs = Join-Path $Pasta 'rodar.vbs'
   $ps1 = Join-Path $Pasta 'ponte.ps1'
   Set-Content $vbs -Encoding ASCII -Value ('CreateObject("WScript.Shell").Run "powershell -NoProfile -ExecutionPolicy Bypass -File ""' + $ps1 + '""", 0, False')
   $acao = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('"' + $vbs + '"')
   $quando = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
-  $ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 3) -MultipleInstances IgnoreNew
-  Register-ScheduledTask -TaskName $Tarefa -Action $acao -Trigger $quando -Settings $ajustes -Description 'Manda para o GameTask o tempo usado neste computador (ActivityWatch).' -Force | Out-Null
+  $ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+  Register-ScheduledTask -TaskName $Tarefa -Action $acao -Trigger $quando -Settings $ajustes -Description 'Pergunta quem usa o computador e manda para o GameTask o tempo de cada filho (ActivityWatch).' -Force | Out-Null
 
-  try { Invoke-RestMethod "$AW/info" -TimeoutSec 5 | Out-Null } catch {
-    Write-Host ''
-    Write-Host 'O ActivityWatch nao esta aberto neste computador.' -ForegroundColor Yellow
-    Write-Host 'Abra o ActivityWatch (e deixe ele abrir junto com o Windows). O GameTask comeca a receber sozinho.'
-    Write-Host ''
-    return
-  }
-  try { $n = Enviar } catch { Write-Host ('Nao consegui enviar agora: ' + $_.Exception.Message) -ForegroundColor Yellow; return }
+  try {
+    Invoke-RestMethod -Method Post -Uri "$($Base.TrimEnd('/'))/api/pc/usage" -Headers @{ Authorization = "Bearer $Chave" } -ContentType 'application/json' -Body '{"events":[]}' -TimeoutSec 30 | Out-Null
+  } catch { Write-Host ('Nao consegui falar com o GameTask agora: ' + $_.Exception.Message) -ForegroundColor Yellow; return }
+  Start-Process wscript.exe -ArgumentList ('"' + $vbs + '"')
   Write-Host ''
   Write-Host 'Pronto! Este computador esta ligado ao GameTask.' -ForegroundColor Green
-  Write-Host 'Pode fechar esta janela. A cada 5 minutos o tempo usado aparece no painel dos pais.'
+  Write-Host 'Agora ele pergunta quem vai usar. O responsavel entra com o PIN dos pais.'
+  try { Invoke-RestMethod "$AW/info" -TimeoutSec 5 | Out-Null } catch {
+    Write-Host 'O ActivityWatch nao esta aberto: abra ele (e deixe abrir junto com o Windows).' -ForegroundColor Yellow
+  }
   Write-Host ''
   return
 }
 
-# envio da tarefa agendada: sem ActivityWatch aberto, nao faz nada
-try { Invoke-RestMethod "$AW/info" -TimeoutSec 5 | Out-Null } catch { return }
-Enviar | Out-Null
+# --- rodando: uma so por conta do Windows ---
+$trava = New-Object Threading.Mutex($false, 'Local\GameTaskPonte')
+try { if (-not $trava.WaitOne(0)) { return } } catch [Threading.AbandonedMutexException] { } # a anterior foi fechada: fica com ela
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class GtOcioso {
+  [StructLayout(LayoutKind.Sequential)] struct LII { public uint cbSize; public uint dwTime; }
+  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII l);
+  public static double Segundos() { var l = new LII(); l.cbSize = 8; GetLastInputInfo(ref l); return unchecked((uint)Environment.TickCount - l.dwTime) / 1000.0; }
+}
+'@
+if (-not (Ler-Estado)) { return }
+
+$quem = -1; $parado = $true; $antes = [DateTime]::UtcNow; $ultimo = [DateTime]::MinValue
+Marcar -1 $antes
+while ($true) {
+  $agora = [DateTime]::UtcNow
+  $ocio = [GtOcioso]::Segundos()
+  $limite = if ($quem -eq 0) { $ParadoPais } else { $Parado }
+  if (($agora - $antes).TotalSeconds -gt 120 -and -not $parado) { $parado = $true; $quem = -1; Marcar -1 $antes } # voltou da suspensao
+  elseif (-not $parado -and $ocio -ge $limite) { $parado = $true; $quem = -1; Marcar -1 $agora.AddSeconds(-$ocio) }
+  if ($parado -and $ocio -lt 10) {
+    $parado = $false
+    try { $quem = Perguntar } catch { $quem = -1 }
+    Marcar $quem ([DateTime]::UtcNow)
+  }
+  if (([DateTime]::UtcNow - $ultimo).TotalMinutes -ge 5) {
+    $ultimo = [DateTime]::UtcNow
+    try { Invoke-RestMethod "$AW/info" -TimeoutSec 5 | Out-Null; Enviar | Out-Null } catch { }
+  }
+  $antes = [DateTime]::UtcNow
+  Start-Sleep -Seconds 5
+}

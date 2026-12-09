@@ -1752,7 +1752,7 @@ async function adminKids(pane, refresh) {
       <div class="btns">${k.active ? `<button class="btn ghost sm" data-out="${k.id}">Tirar</button>` : `<button class="btn ghost sm" data-in="${k.id}">Voltar</button>`}</div></div>`).join('')}</div></section>` : ''}`;
   // filho com computador ligado: botão que abre o que ele fez no computador
   api('GET', '/admin/pc').then(pcs => {
-    for (const k of kids) if (k.active && pcs.some(p => p.kid_id === k.id))
+    if (pcs.length) for (const k of kids) if (k.active && !k.adult)
       $(`[data-e="${k.id}"]`, pane)?.insertAdjacentHTML('beforebegin', `<button class="btn ghost round rb" data-pcday="${k.id}" aria-label="${esc(k.name)} no computador" title="Computador">${im('laptop')}</button>`);
     $$('[data-pcday]', pane).forEach(b => b.onclick = () => { sfx.tap(); pcDay(kids.find(k => k.id == b.dataset.pcday)); });
   }).catch(() => {});
@@ -2210,35 +2210,27 @@ function pcWizard(after) {
   bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
   document.body.append(bg);
   const fail = (e) => { show(`<p class="err">${esc(plainErr(e))}</p>`); sfx.bad(); };
-  // 1. quem usa este computador (com um filho só, pula)
-  const pickKid = async () => {
-    const kids = (await api('GET', '/admin/kids')).filter(k => k.active && !k.adult);
-    if (kids.length === 1) return checkAw(kids[0]);
-    show(`<p class="lead">Quem usa este computador?</p>
-      <div class="pc-kids">${kids.map(k => `<button type="button" class="pc-kid" data-k="${k.id}" style="--c:${esc(k.color)}">${im(k.avatar, '', 'fox')}<b>${esc(k.name)}</b></button>`).join('')}</div>
-      <p class="hint">Faça isso com o Windows aberto na conta que a criança usa.</p>`);
-    $$('[data-k]', bg).forEach(b => b.onclick = () => { sfx.tap(); checkAw(kids.find(k => k.id == b.dataset.k)).catch(fail); });
-  };
-  // 2. o ActivityWatch precisa estar instalado e aberto; confere sozinho a cada 3 s
-  const checkAw = async (kid) => {
-    if (await awOn()) return link(kid);
+  // 1. o ActivityWatch precisa estar instalado e aberto; confere sozinho a cada 3 s
+  const checkAw = async () => {
+    if (await awOn()) return link();
     show(`<ol class="pc-steps"><li><b>Instale o ActivityWatch</b> neste computador. É grátis, e é ele que anota o que é usado.
         <div class="actions"><a class="btn green sm" href="https://activitywatch.net/downloads/" target="_blank" rel="noopener">Baixar o ActivityWatch</a></div></li>
       <li><b>Abra o ActivityWatch</b> depois de instalar. O ícone dele fica perto do relógio.</li></ol>
       <p class="pc-wait"><i class="live"></i>Esperando o ActivityWatch abrir…</p>
       <button type="button" class="link-btn" data-skip>Ele já está aberto. Continuar</button>`);
-    $('[data-skip]', bg).onclick = () => { clearInterval(poll); link(kid).catch(fail); };
-    poll = setInterval(async () => { if (await awOn()) { clearInterval(poll); link(kid).catch(fail); } }, 3000);
+    $('[data-skip]', bg).onclick = () => { clearInterval(poll); link().catch(fail); };
+    poll = setInterval(async () => { if (await awOn()) { clearInterval(poll); link().catch(fail); } }, 3000);
   };
-  // 3. baixa o arquivo que liga o computador e espera ele mandar a primeira notícia
-  const link = async (kid) => {
+  // 2. baixa o arquivo que liga o computador e espera ele mandar a primeira notícia
+  const link = async () => {
     clearInterval(poll);
-    const r = await api('POST', '/admin/pc', { kid_id: kid.id });
+    const r = await api('POST', '/admin/pc', {});
     store.set('gt-pc', String(r.id));
     download(r.file, r.cmd);
     show(`<ol class="pc-steps"><li><b>Abra o arquivo ${esc(r.file)}</b> que acabou de baixar. Ele aparece no canto de cima do navegador ou na pasta Downloads.</li>
       <li>Se o Windows avisar, toque em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>.</li>
       <li>Uma janela preta abre e diz <b>Pronto</b>. Pode fechá-la.</li></ol>
+      <p class="hint">Faça isso com o Windows aberto na conta que as crianças usam.</p>
       <p class="pc-wait"><i class="live"></i>Esperando este computador ligar…</p>
       <button type="button" class="link-btn" data-again>Baixar o arquivo de novo</button>`);
     $('[data-again]', bg).onclick = () => download(r.file, r.cmd);
@@ -2246,11 +2238,12 @@ function pcWizard(after) {
       const pc = (await api('GET', '/admin/pc').catch(() => [])).find(x => x.id === r.id);
       if (pc?.ago == null) return;
       clearInterval(poll); sfx.win();
-      show(`<div class="pc-done">${SVG.check}<b>Pronto! Este computador está ligado ${/a$/i.test(kid.name) ? 'à' : 'ao'} ${esc(kid.name)}.</b>
-        <p>A cada 5 minutos o tempo usado aparece em <b>Filhos</b>, no botão do computador ao lado de ${esc(kid.name)}.</p></div>`);
+      show(`<div class="pc-done">${SVG.check}<b>Pronto! Este computador está ligado ao GameTask.</b>
+        <p>Quando alguém começar a usar, ele pergunta <b>quem é</b>. O responsável entra com o PIN dos pais, e esse tempo não conta para ninguém.</p>
+        <p>O tempo de cada filho aparece em <b>Filhos</b>, no botão do computador ao lado do nome.</p></div>`);
     }, 3000);
   };
-  pickKid().catch(fail);
+  checkAw().catch(fail);
 }
 
 // O que a criança fez no computador num dia: total, o que mais usou e a linha do tempo (hora, duração, título)
@@ -2292,7 +2285,7 @@ function pcDay(kid) {
 async function pcSettings(box, refresh) {
   const list = await api('GET', '/admin/pc');
   $('[data-pcs]', box).innerHTML = list.map(p => `<div class="item"><div class="ic">${im('laptop')}</div><div class="grow"><div class="t">${esc(p.label)}</div>
-    <div class="s">${esc(p.kid || '?')} · ${seenText(p.ago)}</div></div>
+    <div class="s">${seenText(p.ago)}</div></div>
     ${full() ? `<div class="btns"><button class="btn ghost sm" data-pcdel="${p.id}">Desligar</button></div>` : ''}</div>`).join('') || '';
   $$('[data-pcdel]', box).forEach(b => b.onclick = () => sheet('Desligar este computador?', '<p class="lead">O GameTask para de receber o tempo dele e apaga tudo o que ele já mandou.</p>', async () => {
     await api('DELETE', '/admin/pc/' + b.dataset.pcdel);

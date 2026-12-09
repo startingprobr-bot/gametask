@@ -596,11 +596,6 @@ a.btn{text-decoration:none}
 .pc-offer>img{width:38px;height:38px;flex:0 0 auto}
 /* Computador (ActivityWatch): ligar e ver o dia */
 .sheet h2 img{width:34px;height:34px;vertical-align:-7px;margin-right:8px}
-.pc-kids{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0}
-.pc-kid{--c:var(--pink);display:flex;flex-direction:column;align-items:center;gap:4px;width:118px;padding:12px 8px;border-radius:18px;border:2px solid var(--navy);
-  background:color-mix(in srgb,var(--c) 22%,#fff);box-shadow:0 3px 0 var(--navy);font:inherit;color:var(--ink);cursor:pointer}
-.pc-kid img{width:64px;height:64px}.pc-kid b{font-family:var(--display);font-size:18px}
-.pc-kid:active{transform:translateY(2px);box-shadow:0 1px 0 var(--navy)}
 .pc-steps{margin:6px 0 10px;padding-left:22px;display:grid;gap:12px;font-size:16px;line-height:1.4}
 .pc-steps .actions{margin-top:8px}
 .pc-wait{display:flex;align-items:center;gap:8px;font-weight:800;color:var(--ink-soft)}

@@ -1,7 +1,8 @@
-// Computador da criança: o ActivityWatch (AW) registra o que ela usa; um script no PC (public/pc/ponte.ps1)
+// Computador da família: o ActivityWatch (AW) registra o que é usado; um script no PC (public/pc/ponte.ps1) pergunta quem está usando e
 // manda os trechos para cá a cada 5 min. Os pais veem o tempo e a linha do tempo do dia (programa, título, hora).
 const express = require('express');
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
 const { wrap, sha, today } = require('../util');
 const { access } = require('../billing');
@@ -59,24 +60,58 @@ const view = (e, custom) => {
 
 // ---------- O computador manda o que foi usado ----------
 const device = express.Router();
-device.post('/usage', wrap(async (req, res) => {
+// a chave do computador (Authorization: Bearer) -> o vínculo; responde 401/402 e devolve null se não vale
+async function pcAuth(req, res) {
   const tok = /^Bearer\s+(\S+)$/i.exec(req.get('authorization') || '')?.[1];
   const [[l]] = tok ? await pool.query('SELECT id,family_id,kid_id FROM pc_links WHERE token_hash=?', [sha(tok)]) : [[]];
-  if (!l) return res.status(401).json({ error: 'Este computador não está mais ligado ao GameTask. Ligue de novo pelo painel dos pais.' });
+  if (!l) { res.status(401).json({ error: 'Este computador não está mais ligado ao GameTask. Ligue de novo pelo painel dos pais.' }); return null; }
   const [[f]] = await pool.query('SELECT id,email,plan,paid_until,trial_ends FROM families WHERE id=?', [l.family_id]);
-  if (!f || !access(f).active) return res.status(402).json({ error: 'O período de uso terminou.' });
+  if (!f || !access(f).active) { res.status(402).json({ error: 'O período de uso terminou.' }); return null; }
+  return l;
+}
+const kidsOf = async (fid) => (await pool.query('SELECT id,name,color,(pin_hash IS NOT NULL) has_pin FROM kids WHERE family_id=? AND active=1 AND adult=0 ORDER BY id', [fid]))[0]
+  .map(k => ({ ...k, has_pin: !!k.has_pin }));
+
+// "Quem vai usar o computador?": os filhos (e se cada um tem PIN)
+device.get('/who', wrap(async (req, res) => {
+  const l = await pcAuth(req, res); if (!l) return;
+  res.json({ kids: await kidsOf(l.family_id) });
+}));
+// Confere quem escolheu: responsável sempre com o PIN dos pais; filho só se os pais deram um PIN a ele. 5 erros por minuto.
+const whoFails = new Map();
+device.post('/who', wrap(async (req, res) => {
+  const l = await pcAuth(req, res); if (!l) return;
+  const now = Date.now(), tries = (whoFails.get(l.id) || []).filter(t => now - t < 60000);
+  if (tries.length >= 5) return res.status(429).json({ error: 'Muitas tentativas. Espere 1 minuto.' });
+  const pin = String(req.body?.pin || '');
+  let hashes;
+  if (req.body?.parent) hashes = (await pool.query('SELECT pin_hash FROM members WHERE family_id=? AND active=1', [l.family_id]))[0].map(m => m.pin_hash);
+  else {
+    const [[k]] = await pool.query('SELECT pin_hash FROM kids WHERE id=? AND family_id=? AND active=1', [+req.body?.kid, l.family_id]);
+    if (!k) return res.status(404).json({ error: 'Filho não encontrado' });
+    if (!k.pin_hash) return res.json({ ok: true });
+    hashes = [k.pin_hash];
+  }
+  for (const h of hashes) if (h && await bcrypt.compare(pin, h)) { whoFails.delete(l.id); return res.json({ ok: true }); }
+  tries.push(now); whoFails.set(l.id, tries);
+  res.status(401).json({ error: pin ? 'PIN incorreto' : 'Digite o PIN' });
+}));
+
+device.post('/usage', wrap(async (req, res) => {
+  const l = await pcAuth(req, res); if (!l) return;
   const list = req.body?.events;
   if (!Array.isArray(list) || list.length > 500) return res.status(400).json({ error: 'Envie de 0 a 500 trechos' });
-  const now = Date.now(), rows = [];
+  const now = Date.now(), rows = [], kids = new Set((await kidsOf(l.family_id)).map(k => k.id));
   for (const e of list) {
+    const kid = kids.has(+e?.kid) ? +e.kid : l.kid_id; // quem estava usando (escolheu na janela do computador)
     const t = new Date(e?.start), secs = Math.round(+e?.secs);
     if (isNaN(t) || t > now + 300000 || t < now - 60 * 86400000 || !(secs >= 1 && secs <= 86400)) continue; // ignora trecho estranho
-    rows.push([l.id, l.family_id, l.kid_id, dayOf(t), t.toISOString().slice(0, 19).replace('T', ' '), secs,
+    rows.push([l.id, l.family_id, kid, dayOf(t), t.toISOString().slice(0, 19).replace('T', ' '), secs,
       String(e.app || '?').slice(0, 80), String(e.title || '').slice(0, 200)]);
   }
   // o mesmo trecho chega de novo enquanto continua aberto: atualiza a duração sem duplicar
   if (rows.length) await pool.query(`INSERT INTO pc_events (pc_id,family_id,kid_id,day,started_at,secs,app,title) VALUES ?
-    ON DUPLICATE KEY UPDATE secs=VALUES(secs), app=VALUES(app), title=VALUES(title)`, [rows]);
+    ON DUPLICATE KEY UPDATE kid_id=VALUES(kid_id), secs=VALUES(secs), app=VALUES(app), title=VALUES(title)`, [rows]);
   await pool.query('UPDATE pc_links SET last_seen=NOW() WHERE id=?', [l.id]);
   res.json({ ok: true, saved: rows.length });
 }));
@@ -94,9 +129,9 @@ admin.get('/', wrap(async (req, res) => {
 // Liga um computador: devolve o arquivo "GameTask-PC.cmd" com a chave dentro (a chave só existe nele)
 admin.post('/', wrap(async (req, res) => {
   if (!fullOnly(req, res)) return;
-  const kid = await ownKid(req, +req.body.kid_id);
-  if (!kid) return res.status(400).json({ error: 'Escolha quem usa este computador' });
-  const label = String(req.body.label || `Computador de ${kid.name}`).trim().slice(0, 60);
+  const kid = req.body.kid_id ? await ownKid(req, +req.body.kid_id) : (await kidsOf(req.fid))[0];
+  if (!kid) return res.status(400).json({ error: 'Cadastre um filho primeiro' });
+  const label = String(req.body.label || 'Computador da família').trim().slice(0, 60);
   const token = crypto.randomBytes(32).toString('base64url');
   const [r] = await pool.query('INSERT INTO pc_links (family_id,kid_id,label,token_hash) VALUES (?,?,?,?)', [req.fid, kid.id, label, sha(token)]);
   const b = base(req);
@@ -142,7 +177,7 @@ admin.get('/day', wrap(async (req, res) => {
     const x = by.get(k) || { label: e.label, kind: e.kind, app: e.browser ? null : e.app.toLowerCase(), secs: 0 };
     x.secs += e.secs; by.set(k, x);
   }
-  const [[seen]] = await pool.query('SELECT MIN(TIMESTAMPDIFF(SECOND,last_seen,NOW())) ago FROM pc_links WHERE kid_id=? AND family_id=?', [kid.id, req.fid]);
+  const [[seen]] = await pool.query('SELECT MIN(TIMESTAMPDIFF(SECOND,last_seen,NOW())) ago FROM pc_links WHERE family_id=?', [req.fid]);
   res.json({ day: d, q, total, top: [...by.values()].sort((a, b) => b.secs - a.secs).slice(0, 8), events, ago: seen?.ago ?? null });
 }));
 // Os pais dizem que um programa é jogo, vídeo ou outro (vale para todos os dias, inclusive os que já passaram)
@@ -162,10 +197,10 @@ admin.put('/kind', wrap(async (req, res) => {
 // ("ago" calculado no banco: não depende do fuso do MySQL)
 async function todayByKid(fid) {
   const [s] = await pool.query('SELECT kid_id, SUM(secs) secs FROM pc_events WHERE family_id=? AND day=? GROUP BY kid_id', [fid, today()]);
-  const [l] = await pool.query('SELECT kid_id, MIN(TIMESTAMPDIFF(SECOND,last_seen,NOW())) ago FROM pc_links WHERE family_id=? GROUP BY kid_id', [fid]);
+  const [[l]] = await pool.query('SELECT COUNT(*) n, MIN(TIMESTAMPDIFF(SECOND,last_seen,NOW())) ago FROM pc_links WHERE family_id=?', [fid]);
   const out = {};
-  for (const x of l) out[x.kid_id] = { secs: 0, ago: x.ago };
-  for (const x of s) if (out[x.kid_id]) out[x.kid_id].secs = +x.secs;
+  if (!l.n) return out; // computador desligado: o card não mostra nada
+  for (const x of s) out[x.kid_id] = { secs: +x.secs, ago: l.ago };
   return out;
 }
 

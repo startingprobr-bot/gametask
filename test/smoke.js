@@ -667,13 +667,22 @@ const step = (m) => console.log('✔', m);
     assert.equal((await ok('GET', `/api/admin/pc/day?kid=${eva}`)).total.other, 600);
     assert.equal((await api('PUT', '/api/admin/pc/kind', { app: 'chrome.exe', kind: 'game' })).status, 400); // navegador: vale pelo site
     assert.equal((await ok('GET', '/api/admin/pc')).length, 1);
+    // "Quem vai usar o computador?": a lista dos filhos, o PIN dos pais conferido e o tempo indo para o filho escolhido
+    const pcWho = (body) => fetch(BASE + '/api/pc/who', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pcTok }, body: JSON.stringify(body) }).then(r => r.status);
+    const who = await (await fetch(BASE + '/api/pc/who', { headers: { authorization: 'Bearer ' + pcTok } })).json();
+    assert.ok(who.kids.some(k => k.id === ber && k.has_pin === false));
+    assert.equal(await pcWho({ parent: true, pin: '0000' }), 401);
+    assert.equal(await pcWho({ parent: true, pin: '1234' }), 200);
+    assert.equal(await pcWho({ kid: ber }), 200); // filho sem PIN: só escolher
+    await pcPost(pcTok, [{ start: new Date(Date.now() - 5 * 60000).toISOString(), secs: 120, app: 'Roblox.exe', title: 'Roblox', kid: ber }]);
+    assert.equal((await ok('GET', '/api/kids')).find(k => k.id === ber).pc.secs, 120);
     await ok('POST', '/api/auth/parent/exit');
     assert.equal((await api('GET', `/api/admin/pc/day?kid=${eva}`)).status, 403); // sem o PIN dos pais, ninguém vê o detalhe
     await ok('POST', '/api/auth/parent', { pin: '1234' });
     await ok('DELETE', `/api/admin/pc/${link.id}`); // desligar apaga o histórico e a chave deixa de valer
     assert.equal((await pcPost(pcTok, [])).status, 401);
     assert.equal((await ok('GET', '/api/kids')).find(k => k.id === eva).pc, null);
-    step('computador (ActivityWatch): liga, recebe trechos sem duplicar, card, linha do tempo, busca e desliga');
+    step('computador (ActivityWatch): liga, quem está usando, recebe trechos sem duplicar, card, linha do tempo, busca e desliga');
     // som do fim do tempo escolhido pela família
     const putSound = (type, buf, name = 'campainha.mp3') => fetch(BASE + '/api/admin/sound', { method: 'POST', headers: { 'content-type': type, cookie, 'x-name': encodeURIComponent(name) }, body: buf });
     assert.equal((await ok('GET', '/api/sound/info')).has, false);
