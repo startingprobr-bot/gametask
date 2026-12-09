@@ -710,4 +710,6 @@ router.put('/block-map', wrap(async (req, res) => {
   res.json({ ok: true, map: m });
 }));
 
+router.use('/pc', require('./pc').admin); // computadores com ActivityWatch: ligar, linha do tempo do dia
+
 module.exports = router;

@@ -646,6 +646,34 @@ const step = (m) => console.log('✔', m);
     await ok('POST', pinUrl, { action: 'start' }); await ok('POST', pinUrl, { action: 'pause' });
     assert.equal((await ok('GET', `/api/kids/${eva}/screen`)).running.length, 0);
     step('bloqueio dos pais: para o cronômetro, recusa o play e libera depois');
+    // computador com ActivityWatch: ligar, receber trechos, mostrar no card e na linha do tempo do dia
+    const link = await ok('POST', '/api/admin/pc', { kid_id: eva });
+    const pcTok = /-Chave (\S+)/.exec(link.cmd)[1];
+    assert.match(link.cmd, /\/pc\/ponte\.ps1/); assert.match(link.cmd, /\r\n/); // .cmd do Windows: fim de linha CRLF
+    const pcPost = (t, events) => fetch(BASE + '/api/pc/usage', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + t }, body: JSON.stringify({ events }) })
+      .then(async r => ({ status: r.status, data: await r.json() }));
+    assert.equal((await pcPost('errado', [])).status, 401);
+    const s1 = new Date(Date.now() - 20 * 60000).toISOString(), s2 = new Date(Date.now() - 9 * 60000).toISOString();
+    const yt = 'Minecraft speedrun - YouTube - Google Chrome';
+    assert.equal((await pcPost(pcTok, [{ start: s1, secs: 600, app: 'RobloxPlayerBeta.exe', title: 'Roblox' }, { start: s2, secs: 300, app: 'chrome.exe', title: yt }, { start: 'lixo', secs: 5, app: 'x' }])).data.saved, 2);
+    await pcPost(pcTok, [{ start: s2, secs: 420, app: 'chrome.exe', title: yt }]); // o mesmo trecho continuou: atualiza, não duplica
+    const kpc = (await ok('GET', '/api/kids')).find(k => k.id === eva).pc;
+    assert.equal(kpc.secs, 1020); assert.ok(kpc.ago >= 0 && kpc.ago < 60);
+    const dy = await ok('GET', `/api/admin/pc/day?kid=${eva}`);
+    assert.deepEqual(dy.events.map(e => [e.label, e.kind, e.title, e.secs]), [['Roblox', 'game', 'Roblox', 600], ['YouTube', 'video', 'Minecraft speedrun', 420]]);
+    assert.equal(dy.total.game, 600); assert.equal(dy.total.video, 420);
+    assert.equal((await ok('GET', `/api/admin/pc/day?kid=${eva}&q=speedrun`)).events.length, 1);
+    await ok('PUT', '/api/admin/pc/kind', { app: 'RobloxPlayerBeta.exe', kind: 'other' }); // os pais reclassificam
+    assert.equal((await ok('GET', `/api/admin/pc/day?kid=${eva}`)).total.other, 600);
+    assert.equal((await api('PUT', '/api/admin/pc/kind', { app: 'chrome.exe', kind: 'game' })).status, 400); // navegador: vale pelo site
+    assert.equal((await ok('GET', '/api/admin/pc')).length, 1);
+    await ok('POST', '/api/auth/parent/exit');
+    assert.equal((await api('GET', `/api/admin/pc/day?kid=${eva}`)).status, 403); // sem o PIN dos pais, ninguém vê o detalhe
+    await ok('POST', '/api/auth/parent', { pin: '1234' });
+    await ok('DELETE', `/api/admin/pc/${link.id}`); // desligar apaga o histórico e a chave deixa de valer
+    assert.equal((await pcPost(pcTok, [])).status, 401);
+    assert.equal((await ok('GET', '/api/kids')).find(k => k.id === eva).pc, null);
+    step('computador (ActivityWatch): liga, recebe trechos sem duplicar, card, linha do tempo, busca e desliga');
     // som do fim do tempo escolhido pela família
     const putSound = (type, buf, name = 'campainha.mp3') => fetch(BASE + '/api/admin/sound', { method: 'POST', headers: { 'content-type': type, cookie, 'x-name': encodeURIComponent(name) }, body: buf });
     assert.equal((await ok('GET', '/api/sound/info')).has, false);

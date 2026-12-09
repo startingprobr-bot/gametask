@@ -1256,7 +1256,7 @@ async function viewPlayers(me = ME) {
 // Busca a lista de novo e só redesenha se algo mudou, sem repetir a animação de entrada (não "pisca").
 // Com o lobby aberto, confere a cada 15 s quem está usando o tempo de tela e o quê.
 function fresh(me, here, shown, later) {
-  const look = (l) => JSON.stringify(l.map(k => [k.id, k.name, k.avatar, k.color, k.coins, k.done, k.total, k.msgs, (k.timers || []).filter(t => t.run !== null).map(t => t.id), k.using]));
+  const look = (l) => JSON.stringify(l.map(k => [k.id, k.name, k.avatar, k.color, k.coins, k.done, k.total, k.msgs, (k.timers || []).filter(t => t.run !== null).map(t => t.id), k.using, Math.round((k.pc?.secs || 0) / 60)]));
   const get = () => api('GET', '/kids').then(kids => {
     keep.set('kids', kids); kids.forEach(k => { syncClocks(k, k.timers); syncClocks(k, k.taskTimers, 't'); });
     if (here() && !$('.sheet-bg') && look(kids) !== look(shown)) { drawPlayers(me, kids, true); shown = kids; }
@@ -1275,7 +1275,7 @@ function drawPlayers(me, kids, calm) {
     <div class="lobby-head"><div class="lh-l">${callBtnHtml()}</div><h1 class="d stroke">GameTask</h1><div class="lh-r">${sndBtnHtml()}</div></div>
     <div class="wrap">
       ${kids.length ? `<div class="roster">${kids.map(k => `<button class="hero" data-id="${k.id}" style="--c:${esc(k.color)}" aria-label="Jogar como ${esc(k.name)}">
-        ${k.msgs ? `<span class="msg-badge" aria-label="Recado novo">${im('bell')}</span>` : ''}${im(k.avatar, 'art', 'fox')}${usingHtml(k)}<div class="plate"><div class="d stroke-sm">${esc(k.name)}</div><small>${k.adult ? '' : `${im('coin')}<b class="num">${num(k.coins)}</b><i class="dot"></i>`}${im('check')}<b class="num">${k.done}/${k.total}</b></small><div class="mini"><i style="width:${k.total ? k.done / k.total * 100 : 0}%"></i></div></div></button>`).join('')}</div>`
+        ${k.msgs ? `<span class="msg-badge" aria-label="Recado novo">${im('bell')}</span>` : ''}${im(k.avatar, 'art', 'fox')}${usingHtml(k)}<div class="plate"><div class="d stroke-sm">${esc(k.name)}</div><small>${k.adult ? '' : `${im('coin')}<b class="num">${num(k.coins)}</b><i class="dot"></i>`}${im('check')}<b class="num">${k.done}/${k.total}</b>${k.pc?.secs >= 60 ? `<i class="dot"></i>${im('laptop')}<b class="num" title="No computador hoje">${hm(k.pc.secs)}</b>` : ''}</small><div class="mini"><i style="width:${k.total ? k.done / k.total * 100 : 0}%"></i></div></div></button>`).join('')}</div>`
       : `<div class="empty">${im('people')}<p class="d">Peça para um adulto cadastrar os jogadores.</p></div>`}
       <div class="parent-door"><button class="btn ghost sm" id="adm">${im('lock')} Painel dos pais</button></div>
       ${NATIVE && GtAlarm?.appInfo ? '<div class="upd-row"><button type="button" class="upd-link" id="upd">Atualizar app</button></div>' : ''}
@@ -1667,6 +1667,7 @@ async function viewAdmin() {
   const plan = !full() ? '' : ac.status === 'trial' ? `<a class="plan-chip ${ac.days_left <= 10 ? 'warn' : ''}" href="#/assinar">${im('hourglass')}Grátis: ${ac.days_left} ${ac.days_left === 1 ? 'dia' : 'dias'}</a>`
     : ac.status === 'paid' && ac.days_left <= 10 ? `<a class="plan-chip warn" href="#/assinar">${im('hourglass')}Renovar em ${ac.days_left} d</a>` : '';
   const offerFp = !pkIds().length && !store.get('gt-pk-skip') && await pkCan();
+  const offerPc = WIN_PC && full() && !store.get('gt-pc') && !store.get('gt-pc-skip'); // aberto num computador Windows ainda não ligado
   // topo enxuto: voltar ao jogo | título e quem abriu | plano | ajuda e dono só com ícone
   app.innerHTML = `<div class="admin"><header class="admin-top"><div class="row1">
       <button class="btn ghost round" id="exit" aria-label="Voltar ao jogo" title="Voltar ao jogo">${SVG.back}</button>
@@ -1674,6 +1675,7 @@ async function viewAdmin() {
       ${plan}${ME.owner ? `<a class="btn ghost round" href="#/dono" aria-label="Painel do dono" title="Painel do dono">${im('chart')}</a>` : ''}
       <a class="btn ghost round help-q" href="${ORIGIN}/ajuda" target="_blank" rel="noopener" aria-label="Ajuda" title="Ajuda">?</a></div>
     ${offerFp ? `<div class="fp-offer">${SVG.finger}<span><b>Abrir o painel com a digital neste aparelho?</b> Mais rápido que digitar o PIN.</span><button class="btn green sm" id="fpOn">Ativar</button><button class="btn ghost sm" id="fpNo">Agora não</button></div>` : ''}
+    ${offerPc ? `<div class="fp-offer pc-offer">${im('laptop')}<span><b>Este computador:</b> ver quanto tempo seu filho joga e assiste aqui.</span><button class="btn green sm" id="pcOn">Ligar este computador</button><button class="btn ghost sm" id="pcNo">Agora não</button></div>` : ''}
     <nav class="tabs" aria-label="Seções">${tabs.map(([k, ic, l]) => `<button class="tab ${k === tab ? 'on' : ''}" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${im(ic)}${l}${k === 'pending' && pendingN ? `<span class="cnt">${pendingN}</span>` : ''}</button>`).join('')}</nav></header>
     <main class="admin-body" id="pane"></main></div>`;
   $$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; sfx.tap(); withLoader(viewAdmin).catch(e => toast(e.message, true)); });
@@ -1682,6 +1684,10 @@ async function viewAdmin() {
   const fpOn = $('#fpOn'); if (fpOn) {
     fpOn.onclick = async () => { try { await pkAdd(); sfx.win(); toast('Digital ativada neste aparelho'); $('.fp-offer').remove(); } catch (e) { toast(pkErr(e), true); } };
     $('#fpNo').onclick = () => { store.set('gt-pk-skip', '1'); $('.fp-offer').remove(); };
+  }
+  const pcOn = $('#pcOn'); if (pcOn) {
+    pcOn.onclick = () => { sfx.tap(); pcWizard(() => { if (store.get('gt-pc')) $('.pc-offer')?.remove(); }); };
+    $('#pcNo').onclick = () => { store.set('gt-pc-skip', '1'); $('.pc-offer').remove(); };
   }
   const fns = { pending: adminPending, kids: adminKids, tasks: adminTasks, rewards: adminRewards, wheels: adminWheels, wallet: adminWallet, settings: adminSettings };
   await (fns[tab] || (tab = 'pending', adminPending))($('#pane'), viewAdmin);
@@ -1744,6 +1750,12 @@ async function adminKids(pane, refresh) {
       <div class="list">${adults.map(k => `<div class="item ${k.active ? '' : 'off'}"><div class="ic" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</div>
       <div class="grow"><div class="t">${esc(k.name)}</div><div class="s">${k.active ? 'Jogando' : 'Fora do jogo'}</div></div>
       <div class="btns">${k.active ? `<button class="btn ghost sm" data-out="${k.id}">Tirar</button>` : `<button class="btn ghost sm" data-in="${k.id}">Voltar</button>`}</div></div>`).join('')}</div></section>` : ''}`;
+  // filho com computador ligado: botão que abre o que ele fez no computador
+  api('GET', '/admin/pc').then(pcs => {
+    for (const k of kids) if (k.active && pcs.some(p => p.kid_id === k.id))
+      $(`[data-e="${k.id}"]`, pane)?.insertAdjacentHTML('beforebegin', `<button class="btn ghost round rb" data-pcday="${k.id}" aria-label="${esc(k.name)} no computador" title="Computador">${im('laptop')}</button>`);
+    $$('[data-pcday]', pane).forEach(b => b.onclick = () => { sfx.tap(); pcDay(kids.find(k => k.id == b.dataset.pcday)); });
+  }).catch(() => {});
   const form = (k = { name: '', avatar: AVATARS[0], color: COLORS[0], active: 1, auto_approve: 0 }) => `
     <div class="field"><label for="kn">Nome</label><input id="kn" name="name" value="${esc(k.name)}" required></div>
     <div class="field"><span class="lab">Personagem</span>${picker('avatar', AVATARS, slug(k.avatar, 'fox'))}</div>
@@ -2170,6 +2182,126 @@ async function adminWallet(pane, refresh) {
   await walletStatement($('#stmt'), w.kids);
 }
 
+// ---------- Computador da criança (ActivityWatch) ----------
+// O GameTask aberto num computador Windows oferece "Ligar este computador": baixa um arquivo que manda para cá,
+// a cada 5 min, o que o ActivityWatch anotou (programa, título da janela, hora e duração).
+const WIN_PC = !NATIVE && /windows/i.test(navigator.userAgentData?.platform || navigator.userAgent);
+const hm = (s) => { const m = Math.round(s / 60); return s < 30 ? '<1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`; };
+const PCK = { game: ['game', 'Jogos', 'Jogo'], video: ['tv', 'Vídeos', 'Vídeo'], other: ['laptop', 'Outros', 'Outro'] };
+// ago: há quantos segundos o computador mandou notícia (null = nunca)
+const seenText = (ago) => {
+  if (ago == null) return 'O computador ainda não mandou nada.';
+  const m = ago / 60;
+  return m < 10 ? 'O computador mandou notícia agora há pouco.' : m < 90 ? `Última notícia do computador há ${Math.round(m)} min.` : m < 2880 ? `Última notícia do computador há ${Math.round(m / 60)} h.` : `Sem notícias do computador há ${Math.round(m / 1440)} dias.`;
+};
+// O ActivityWatch está aberto neste computador? O navegador não deixa ler a resposta, mas deixa saber se respondeu.
+const awOn = () => Promise.race([fetch('http://localhost:5600/api/0/info', { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false), new Promise(r => setTimeout(() => r(false), 2500))]);
+const download = (name, text) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' })); a.download = name; document.body.append(a); a.click(); a.remove(); };
+
+function pcWizard(after) {
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  let poll = 0;
+  const close = () => { clearInterval(poll); bg.remove(); after?.(); };
+  const show = (html) => {
+    bg.innerHTML = `<div class="sheet pc-wiz" role="dialog" aria-label="Ligar este computador"><h2 class="d">${im('laptop')}Ligar este computador</h2>${html}
+      <div class="actions"><button type="button" class="btn ghost" data-x>Fechar</button></div></div>`;
+    $('[data-x]', bg).onclick = close;
+  };
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+  document.body.append(bg);
+  const fail = (e) => { show(`<p class="err">${esc(plainErr(e))}</p>`); sfx.bad(); };
+  // 1. quem usa este computador (com um filho só, pula)
+  const pickKid = async () => {
+    const kids = (await api('GET', '/admin/kids')).filter(k => k.active && !k.adult);
+    if (kids.length === 1) return checkAw(kids[0]);
+    show(`<p class="lead">Quem usa este computador?</p>
+      <div class="pc-kids">${kids.map(k => `<button type="button" class="pc-kid" data-k="${k.id}" style="--c:${esc(k.color)}">${im(k.avatar, '', 'fox')}<b>${esc(k.name)}</b></button>`).join('')}</div>
+      <p class="hint">Faça isso com o Windows aberto na conta que a criança usa.</p>`);
+    $$('[data-k]', bg).forEach(b => b.onclick = () => { sfx.tap(); checkAw(kids.find(k => k.id == b.dataset.k)).catch(fail); });
+  };
+  // 2. o ActivityWatch precisa estar instalado e aberto; confere sozinho a cada 3 s
+  const checkAw = async (kid) => {
+    if (await awOn()) return link(kid);
+    show(`<ol class="pc-steps"><li><b>Instale o ActivityWatch</b> neste computador. É grátis, e é ele que anota o que é usado.
+        <div class="actions"><a class="btn green sm" href="https://activitywatch.net/downloads/" target="_blank" rel="noopener">Baixar o ActivityWatch</a></div></li>
+      <li><b>Abra o ActivityWatch</b> depois de instalar. O ícone dele fica perto do relógio.</li></ol>
+      <p class="pc-wait"><i class="live"></i>Esperando o ActivityWatch abrir…</p>
+      <button type="button" class="link-btn" data-skip>Ele já está aberto. Continuar</button>`);
+    $('[data-skip]', bg).onclick = () => { clearInterval(poll); link(kid).catch(fail); };
+    poll = setInterval(async () => { if (await awOn()) { clearInterval(poll); link(kid).catch(fail); } }, 3000);
+  };
+  // 3. baixa o arquivo que liga o computador e espera ele mandar a primeira notícia
+  const link = async (kid) => {
+    clearInterval(poll);
+    const r = await api('POST', '/admin/pc', { kid_id: kid.id });
+    store.set('gt-pc', String(r.id));
+    download(r.file, r.cmd);
+    show(`<ol class="pc-steps"><li><b>Abra o arquivo ${esc(r.file)}</b> que acabou de baixar. Ele aparece no canto de cima do navegador ou na pasta Downloads.</li>
+      <li>Se o Windows avisar, toque em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>.</li>
+      <li>Uma janela preta abre e diz <b>Pronto</b>. Pode fechá-la.</li></ol>
+      <p class="pc-wait"><i class="live"></i>Esperando este computador ligar…</p>
+      <button type="button" class="link-btn" data-again>Baixar o arquivo de novo</button>`);
+    $('[data-again]', bg).onclick = () => download(r.file, r.cmd);
+    poll = setInterval(async () => {
+      const pc = (await api('GET', '/admin/pc').catch(() => [])).find(x => x.id === r.id);
+      if (pc?.ago == null) return;
+      clearInterval(poll); sfx.win();
+      show(`<div class="pc-done">${SVG.check}<b>Pronto! Este computador está ligado ${/a$/i.test(kid.name) ? 'à' : 'ao'} ${esc(kid.name)}.</b>
+        <p>A cada 5 minutos o tempo usado aparece em <b>Filhos</b>, no botão do computador ao lado de ${esc(kid.name)}.</p></div>`);
+    }, 3000);
+  };
+  pickKid().catch(fail);
+}
+
+// O que a criança fez no computador num dia: total, o que mais usou e a linha do tempo (hora, duração, título)
+function pcDay(kid) {
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  let d = ymd(new Date()), q = '';
+  const shift = (s, n) => { const x = new Date(s + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const close = () => bg.remove();
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+  bg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  const paint = async () => {
+    const r = await api('GET', `/admin/pc/day?kid=${kid.id}&${q ? 'q=' + encodeURIComponent(q) : 'd=' + d}`);
+    const sum = r.total.game + r.total.video + r.total.other, hhmm = (s) => new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    bg.innerHTML = `<div class="sheet pc-day" role="dialog" aria-label="${esc(kid.name)} no computador">
+      <div class="pc-head"><h2 class="d">${im('laptop')}${esc(kid.name)} no computador</h2><button type="button" class="btn ghost round" data-x aria-label="Fechar">${SVG.x}</button></div>
+      ${q ? `<div class="pc-nav"><b>Busca: “${esc(q)}”</b><button type="button" class="btn ghost sm" data-clear>Voltar ao dia</button></div>`
+        : `<div class="pc-nav"><button type="button" class="btn ghost round" data-prev aria-label="Dia anterior">‹</button><b>${dayName(d)}</b><button type="button" class="btn ghost round" data-next aria-label="Dia seguinte" ${d >= ymd(new Date()) ? 'disabled' : ''}>›</button></div>`}
+      <form class="pc-search" data-s><input type="search" name="q" value="${esc(q)}" placeholder="Buscar nos últimos 60 dias (canal, vídeo, jogo)" aria-label="Buscar"></form>
+      ${q ? '' : `<div class="pc-total"><b class="num">${hm(sum)}</b><span>${Object.keys(PCK).filter(k => r.total[k]).map(k => `${im(PCK[k][0])}${PCK[k][1]} ${hm(r.total[k])}`).join(' · ') || 'Nada usado neste dia'}</span></div>
+        ${r.top.length ? `<div class="pc-top">${r.top.map(t => `<div class="pc-app">${im(PCK[t.kind][0])}<b>${esc(t.label)}</b><span class="num">${hm(t.secs)}</span>
+          ${t.app ? `<select data-kind="${esc(t.app)}" aria-label="O que é ${esc(t.label)}">${Object.keys(PCK).map(k => `<option value="${k}" ${k === t.kind ? 'selected' : ''}>${PCK[k][2]}</option>`).join('')}</select>` : ''}</div>`).join('')}</div>` : ''}`}
+      <div class="pc-line">${r.events.map(e => `<div class="pc-ev k-${e.kind}"><span class="pc-t num">${q ? new Date(e.start).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' : ''}${hhmm(e.start)}</span>${im(PCK[e.kind][0])}
+        <div class="grow"><b>${esc(e.label)}</b>${e.title && e.title !== e.label ? `<small>${esc(e.title)}</small>` : ''}</div><span class="num pc-d">${hm(e.secs)}</span></div>`).join('')
+        || zero('laptop', q ? 'Nada encontrado nos últimos 60 dias.' : 'Nada usado no computador neste dia.')}</div>
+      <p class="hint">${seenText(r.ago)}</p></div>`;
+    $('[data-x]', bg).onclick = close;
+    const go = (fn) => () => { sfx.tap(); fn(); paint().catch(e => toast(plainErr(e), true)); };
+    $('[data-prev]', bg) && ($('[data-prev]', bg).onclick = go(() => { d = shift(d, -1); }));
+    $('[data-next]', bg) && ($('[data-next]', bg).onclick = go(() => { d = shift(d, 1); }));
+    $('[data-clear]', bg) && ($('[data-clear]', bg).onclick = go(() => { q = ''; }));
+    $('[data-s]', bg).onsubmit = (e) => { e.preventDefault(); go(() => { q = e.target.q.value.trim(); })(); };
+    $$('[data-kind]', bg).forEach(s => s.onchange = guard(async () => { await api('PUT', '/admin/pc/kind', { app: s.dataset.kind, kind: s.value }); toast('Pronto: vale para todos os dias'); await paint(); }));
+  };
+  document.body.append(bg);
+  paint().catch(e => { bg.remove(); toast(plainErr(e), true); });
+}
+
+// Ajustes → Computadores: os que estão ligados, quando mandaram notícia, e desligar
+async function pcSettings(box, refresh) {
+  const list = await api('GET', '/admin/pc');
+  $('[data-pcs]', box).innerHTML = list.map(p => `<div class="item"><div class="ic">${im('laptop')}</div><div class="grow"><div class="t">${esc(p.label)}</div>
+    <div class="s">${esc(p.kid || '?')} · ${seenText(p.ago)}</div></div>
+    ${full() ? `<div class="btns"><button class="btn ghost sm" data-pcdel="${p.id}">Desligar</button></div>` : ''}</div>`).join('') || '';
+  $$('[data-pcdel]', box).forEach(b => b.onclick = () => sheet('Desligar este computador?', '<p class="lead">O GameTask para de receber o tempo dele e apaga tudo o que ele já mandou.</p>', async () => {
+    await api('DELETE', '/admin/pc/' + b.dataset.pcdel);
+    if (store.get('gt-pc') === b.dataset.pcdel) store.set('gt-pc', '');
+    toast('Computador desligado'); refresh();
+  }, { saveLabel: 'Desligar', danger: true }));
+  const add = $('#pcAdd', box); if (add) add.onclick = () => { sfx.tap(); pcWizard(refresh); };
+}
+
 async function adminSettings(pane, refresh) {
   const [w, mb, canFp] = await Promise.all([full() ? api('GET', '/admin/wallet') : null, api('GET', '/admin/members'), pkCan()]);
   const meM = mb.members.find(m => m.me) || {};
@@ -2197,10 +2329,14 @@ async function adminSettings(pane, refresh) {
     
     <section class="box" id="sgroup" data-sum="Carregando…"><div class="box-h"><h2 class="d">Sons e alarmes</h2></div><div id="sg"></div></section>
     ${NATIVE && GtAlarm?.blockCheck ? '<section class="box" id="blockBox" data-sum="Desligado"><div class="box-h"><h2 class="d">Bloqueio de apps</h2></div></section>' : ''}
+    <section class="box" data-sum="Tempo no computador" id="pcBox"><div class="box-h"><h2 class="d">Computadores</h2>${WIN_PC && full() ? '<button class="btn green sm" id="pcAdd">Ligar este computador</button>' : ''}</div>
+      <p class="lead">Veja quanto tempo cada filho usa o computador e em quê: jogos, YouTube, sites. Funciona com o ActivityWatch, que é grátis.</p><div class="list" data-pcs></div>
+      ${WIN_PC ? '' : '<p class="hint">Para ligar, abra o GameTask no computador da criança (Windows) e entre no painel dos pais.</p>'}</section>
     ${!NATIVE ? '<section class="box" data-sum="Alarmes no silencioso e recados com o app fechado"><div class="box-h"><h2 class="d">App para Android</h2></div><p class="lead">No Android, o app toca os alarmes e os recados como despertador, mesmo no silencioso. Versão de teste.</p><div class="actions"><a class="btn green sm" href="/android" target="_blank" rel="noopener">Baixar o app Android</a></div></section>' : ''}
 
     ${full() ? `<section class="box" data-sum="${ME.access?.status === 'paid' ? 'Ativa' : ME.access?.status === 'trial' ? 'Período grátis' : 'Ver planos'}"><div class="box-h"><h2 class="d">Assinatura</h2><a class="btn sm" href="#/assinar">${ME.access?.status === 'paid' ? 'Renovar' : 'Ver planos'}</a></div><p class="lead">${planText(ME.access)}</p><div id="guar"></div></section>` : ''}
     <section class="box" data-sum="Desconectar"><div class="box-h"><h2 class="d">Este aparelho</h2></div><p class="lead">Desconectar faz o aparelho pedir o e-mail e a senha de novo.</p><div class="actions"><button class="btn red sm" id="out">Desconectar</button></div></section>`;
+  pcSettings($('#pcBox', pane), refresh).catch(() => {});
   const tno = $('#tno', pane); if (tno) tno.onchange = guard(async () => { await api('PUT', '/admin/time-needs-ok', { on: tno.checked }); ME.timeNeedsOk = tno.checked; sfx.tap(); toast(tno.checked ? 'Pronto: minutos só depois da aprovação' : 'Pronto: minutos valem na hora'); });
 
 

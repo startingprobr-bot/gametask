@@ -185,6 +185,7 @@ app.use('/api/auth', members.auth);
 app.post(['/api/billing/checkout', '/api/billing/pix', '/api/billing/card', '/api/billing/free', '/api/billing/refund'], needFamily, needParent, needFull);
 app.use('/api/billing', billing.router);
 app.use('/api/owner', needFamily, needParent, needFull, needOwner, require('./routes/owner'));
+app.use('/api/pc', require('./routes/pc').device); // o computador da criança manda o que usou (chave própria, sem login da família)
 app.use('/api/admin', needFamily, billing.needActive, needParent, members.limitDaily, members.admin, require('./routes/admin'));
 app.use('/api', needFamily, billing.needActive, require('./routes/kid'));
 app.use('/api', needFamily, billing.needActive, require('./routes/calls'));

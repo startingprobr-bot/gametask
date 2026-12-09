@@ -142,6 +142,14 @@ const SCHEMA = [
 // o que já saiu para cada lead (nunca manda a mesma mensagem duas vezes)
 `CREATE TABLE IF NOT EXISTS wa_sends (
   lead_id INT NOT NULL, step_id INT NOT NULL, sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (lead_id, step_id), INDEX(step_id))`,
+// Computadores ligados ao GameTask (ActivityWatch): a chave fica só no computador; aqui, o hash
+`CREATE TABLE IF NOT EXISTS pc_links (
+  id INT AUTO_INCREMENT PRIMARY KEY, family_id INT NOT NULL, kid_id INT NOT NULL, label VARCHAR(60) NOT NULL, token_hash CHAR(64) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, last_seen TIMESTAMP NULL, UNIQUE KEY u (token_hash), INDEX(family_id))`,
+// O que a criança usou no computador: cada trecho (programa + título da janela), hora de início (UTC) e duração. Guarda 60 dias.
+`CREATE TABLE IF NOT EXISTS pc_events (
+  pc_id INT NOT NULL, family_id INT NOT NULL, kid_id INT NOT NULL, day DATE NOT NULL, started_at DATETIME NOT NULL, secs INT NOT NULL,
+  app VARCHAR(80) NOT NULL, title VARCHAR(200) NOT NULL DEFAULT '', PRIMARY KEY (pc_id, started_at), INDEX(kid_id, day), INDEX(family_id))`,
 ];
 
 // Colunas acrescentadas depois da primeira versão (MySQL 8 não tem ADD COLUMN IF NOT EXISTS)
@@ -175,6 +183,7 @@ const COLUMNS = [
   ['families', 'end_sound_type', 'VARCHAR(40) NULL'],
   ['families', 'time_needs_ok', 'TINYINT NOT NULL DEFAULT 1'], // minutos de tela só valem depois que os pais aprovam a missão
   ['families', 'block_map', 'VARCHAR(2000) NULL'],      // qual prêmio de tempo libera qual grupo de apps ({"3":"game","5":"video"})
+  ['families', 'pc_kinds', 'VARCHAR(4000) NULL'],       // programas do computador que os pais classificaram ({"roblox.exe":"game"})
   ['kids', 'locked', 'TINYINT NOT NULL DEFAULT 0'],      // pais bloquearam o tempo de tela desta criança até liberar
   ['kids', 'pin_hash', 'VARCHAR(80) NULL'],              // PIN da criança: pedido ao dar o play no tempo de tela e ao doar minutos
   ['rewards', 'donate', 'TINYINT NOT NULL DEFAULT 0'],   // permite doar minutos entre irmãos

@@ -40,9 +40,11 @@ router.get('/kids', async (req, res) => {
     k.msgs = m.n;
   }));
   const [runs] = await pool.query('SELECT DISTINCT kid_id FROM time_runs WHERE family_id=?', [req.fid]);
+  const pc = await require('./pc').todayByKid(req.fid); // tempo no computador hoje (ActivityWatch)
   for (const k of kids) {
     k.timers = runs.some(r => r.kid_id === k.id) ? (await kidTime(req.fid, k)).filter(t => t.run !== null || t.ended) : [];
     k.using = usingOf(k.id);
+    k.pc = pc[k.id] || null;
   }
   const [truns] = await pool.query('SELECT DISTINCT kid_id FROM task_runs WHERE family_id=? AND day=? AND started_at IS NOT NULL', [req.fid, today()]);
   for (const k of kids) {
