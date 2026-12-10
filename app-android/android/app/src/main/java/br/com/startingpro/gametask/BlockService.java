@@ -28,7 +28,7 @@ public class BlockService extends Service {
     private static final int NOTIF = 4343;
     private final Handler h = new Handler(Looper.getMainLooper());
     private String current = "";
-    private long lastShown = 0, lastPoll = 0;
+    private long lastShown = 0, lastPoll = 0, lastRevive = 0;
     private volatile boolean polling = false;
     private long warnFor = -1;
     private final java.util.Set<Integer> said = new java.util.HashSet<>();
@@ -43,17 +43,18 @@ public class BlockService extends Service {
 
     static final String WATCH = "br.com.startingpro.gametask.WATCH";
 
-    /** Alarme a cada minuto que religa o vigia. O "Parar" dos apps ativos (Android 13+) mata o serviço;
+    /** Alarme a cada 15 s que religa o vigia. O "Parar" dos apps ativos (Android 13+) mata o serviço;
      *  o alarme fica marcado no sistema e liga de novo. Sem bloqueio ativo, o alarme é desmarcado. */
     static void watch(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(ALARM_SERVICE);
         PendingIntent pi = PendingIntent.getBroadcast(c, 0x6A7C, new Intent(c, AlarmReceiver.class).setAction(WATCH),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         if (!BlockStore.needService(c)) { am.cancel(pi); return; }
-        long at = System.currentTimeMillis() + 60000;
+        long at = System.currentTimeMillis() + 15000;
+        // RTC sem acordar: com a tela apagada ninguém joga, então o alarme espera o aparelho acordar e não gasta bateria
         try {
-            if (AlarmScheduler.canExact(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            if (AlarmScheduler.canExact(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pi);
+            else am.setAndAllowWhileIdle(AlarmManager.RTC, at, pi);
         } catch (Exception ignored) { }
     }
 
@@ -104,6 +105,7 @@ public class BlockService extends Service {
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
             if (BlockStore.enabled(BlockService.this) && pm.isInteractive()) check();
             warnings();
+            if (System.currentTimeMillis() - lastRevive > 20000) { lastRevive = System.currentTimeMillis(); GuardService.revive(BlockService.this); }
             if (System.currentTimeMillis() - lastPoll > 6000) { lastPoll = System.currentTimeMillis(); askServer(); }
             h.postDelayed(this, 900);
         }
@@ -171,7 +173,8 @@ public class BlockService extends Service {
         lastShown = now;
         Intent b = new Intent(this, BlockActivity.class).putExtra("group", g).putExtra("pkg", current)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-        try { startActivity(b); } catch (Exception ignored) { }
+        android.util.Log.i("GtBlock", "bloqueando " + current);
+        try { startActivity(b); } catch (Exception e) { android.util.Log.w("GtBlock", "nao abriu o bloqueio", e); }
     }
 
     /**

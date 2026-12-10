@@ -30,6 +30,34 @@ public class GuardService extends AccessibilityService {
 
     @Override public void onInterrupt() { }
 
+    /**
+     * O "Parar" dos apps ativos deixa este vigia como "não está funcionando" e o Android não o religa sozinho.
+     * Com a permissão WRITE_SECURE_SETTINGS (dada uma vez pelo cabo: adb shell pm grant ... WRITE_SECURE_SETTINGS)
+     * o próprio app faz o "desligar e ligar" que o responsável faria na mão.
+     */
+    static void revive(android.content.Context c) {
+        if (c.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        if (!BlockStore.enabled(c)) return;
+        android.view.accessibility.AccessibilityManager am = (android.view.accessibility.AccessibilityManager) c.getSystemService(ACCESSIBILITY_SERVICE);
+        for (android.accessibilityservice.AccessibilityServiceInfo i : am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK))
+            if (c.getPackageName().equals(i.getResolveInfo().serviceInfo.packageName)) return; // ligado e funcionando
+        final android.content.ContentResolver r = c.getContentResolver();
+        final String key = android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES;
+        final String me = c.getPackageName() + "/" + GuardService.class.getName();
+        StringBuilder rest = new StringBuilder();
+        String cur = android.provider.Settings.Secure.getString(r, key);
+        if (cur != null) for (String x : cur.split(":")) if (!x.isEmpty() && !x.startsWith(c.getPackageName() + "/")) rest.append(rest.length() > 0 ? ":" : "").append(x);
+        final String others = rest.toString();
+        try {
+            android.provider.Settings.Secure.putString(r, key, others);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                android.provider.Settings.Secure.putString(r, key, others.isEmpty() ? me : others + ":" + me);
+                android.provider.Settings.Secure.putString(r, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, "1");
+            }, 800);
+            android.util.Log.i("GtBlock", "religando a Acessibilidade");
+        } catch (Exception e) { android.util.Log.w("GtBlock", "revive", e); }
+    }
+
     /** a Acessibilidade do GameTask está ligada */
     static boolean on(android.content.Context c) {
         String s = android.provider.Settings.Secure.getString(c.getContentResolver(), android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
