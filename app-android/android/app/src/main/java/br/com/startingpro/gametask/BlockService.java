@@ -165,7 +165,8 @@ public class BlockService extends Service {
     }
 
     private void check() {
-        String top = foreground();
+        // vigia recém-ligado (depois do "Parar") não sabe o que já estava aberto: olha as últimas horas, não só os últimos segundos
+        String top = foreground(current.isEmpty() ? 6 * 3600000L : 10000);
         if (top != null) {
             current = top;
         }
@@ -290,7 +291,7 @@ public class BlockService extends Service {
     private String usingQuery() {
         try {
             if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) return "";
-            String top = foreground();
+            String top = foreground(10000);
             if (top != null) current = top;
             if (current.isEmpty() || current.equals(getPackageName())) return "";
             android.content.pm.PackageManager pm = getPackageManager();
@@ -302,10 +303,10 @@ public class BlockService extends Service {
     }
 
     /** último app que veio para a frente nos últimos segundos */
-    private String foreground() {
+    private String foreground(long back) {
         UsageStatsManager um = (UsageStatsManager) getSystemService(USAGE_STATS_SERVICE);
         long end = System.currentTimeMillis();
-        UsageEvents ev = um.queryEvents(end - 10000, end);
+        UsageEvents ev = um.queryEvents(end - back, end);
         String last = null;
         UsageEvents.Event e = new UsageEvents.Event();
         while (ev.hasNextEvent()) {
