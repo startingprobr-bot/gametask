@@ -245,6 +245,19 @@ router.get('/kids/:id/screen', async (req, res) => {
   res.json({ locked: kid.locked, running });
 });
 
+// O app Android voltou depois de ficar parado e viu que a criança usou apps bloqueados nesse meio tempo
+router.post('/kids/:id/bypass', async (req, res) => {
+  const kid = await ownKid(req, res); if (!kid) return;
+  const t = new Date(+req.body?.start), secs = Math.round(+req.body?.secs), now = Date.now();
+  if (isNaN(t) || t > now + 60000 || t < now - 7 * 86400000 || !(secs >= 1 && secs <= 86400)) return res.status(400).json({ error: 'Trecho inválido' });
+  const apps = (Array.isArray(req.body.apps) ? req.body.apps : []).slice(0, 8)
+    .map(a => `${String(a?.name || '?').slice(0, 40)} ${Math.max(1, Math.round(+a?.secs / 60) || 1)} min`).join(', ').slice(0, 300);
+  const [r] = await pool.query('INSERT IGNORE INTO bypasses (family_id,kid_id,started_at,secs,apps) VALUES (?,?,?,?,?)',
+    [req.fid, kid.id, t.toISOString().slice(0, 19).replace('T', ' '), secs, apps]);
+  if (r.affectedRows) push.sendToFamily(req.fid, { title: `${kid.name} desligou o bloqueio de apps`, body: `Usou ${apps || 'apps bloqueados'} sem tempo liberado.`, tag: 'bypass' + kid.id, url: '/app#/' }, 'approvals').catch(() => {});
+  res.json({ ok: true });
+});
+
 // Doação de minutos entre irmãos (só nos prêmios em que os pais liberaram): quem doa perde, quem recebe ganha.
 // Só dá para doar tempo já aprovado e com o cronômetro parado.
 router.get('/kids/:id/donate-targets', async (req, res) => {

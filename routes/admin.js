@@ -7,6 +7,12 @@ const { lock, balance, approve, kidTasks, dayTasks, ordered, arrange, familyPos 
 const bool = (v) => (v ? 1 : 0);
 
 // ---------- Filhos ----------
+// Vezes em que o bloqueio de apps foi desligado e a criança usou app bloqueado (últimos 7 dias)
+router.get('/bypasses', wrap(async (req, res) => {
+  const [rows] = await pool.query(`SELECT b.kid_id, k.name, b.started_at, b.secs, b.apps FROM bypasses b JOIN kids k ON k.id=b.kid_id
+    WHERE b.family_id=? AND b.started_at > NOW() - INTERVAL 7 DAY ORDER BY b.started_at DESC LIMIT 50`, [req.fid]);
+  res.json(rows.map(r => ({ ...r, started_at: r.started_at.replace(' ', 'T') + 'Z' })));
+}));
 router.get('/kids', wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT * FROM kids WHERE family_id=? ORDER BY active DESC,adult,sort,id', [req.fid]);
   // resumo de cada filho para a tela Filhos: moedas e missões feitas hoje

@@ -28,7 +28,8 @@ public class BlockService extends Service {
     private static final int NOTIF = 4343;
     private final Handler h = new Handler(Looper.getMainLooper());
     private String current = "";
-    private long lastShown = 0, lastPoll = 0, lastRevive = 0;
+    private long lastShown = 0, lastPoll = 0, lastRevive = 0, lastBeat = 0;
+    private boolean gapChecked = false;
     private volatile boolean polling = false;
     private long warnFor = -1;
     private final java.util.Set<Integer> said = new java.util.HashSet<>();
@@ -87,6 +88,7 @@ public class BlockService extends Service {
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOff, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(screenOff, f);
             screenOffOn = true;
         }
+        if (!gapChecked) { gapChecked = true; reportGap(); }
         h.removeCallbacksAndMessages(null);
         h.post(tick);
         watch(this);
@@ -105,6 +107,7 @@ public class BlockService extends Service {
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
             if (BlockStore.enabled(BlockService.this) && pm.isInteractive()) check();
             warnings();
+            if (System.currentTimeMillis() - lastBeat > 5000) { lastBeat = System.currentTimeMillis(); BlockStore.prefs(BlockService.this).edit().putLong("beat", lastBeat).putLong("beatUp", android.os.SystemClock.elapsedRealtime()).apply(); }
             if (System.currentTimeMillis() - lastRevive > 20000) { lastRevive = System.currentTimeMillis(); GuardService.revive(BlockService.this); }
             if (System.currentTimeMillis() - lastPoll > 6000) { lastPoll = System.currentTimeMillis(); askServer(); }
             h.postDelayed(this, 900);
@@ -221,6 +224,68 @@ public class BlockService extends Service {
         }).start();
     }
 
+    /**
+     * O vigia acabou de voltar. Se ficou fora do ar (alguém tocou em "Parar") e, nesse meio tempo, a criança usou
+     * um app que estava bloqueado, conta para os pais quais apps e por quanto tempo. Reinício do aparelho não conta
+     * (o relógio desde que ligou voltou a zero), e bateria ou internet sem nenhum jogo aberto não gera aviso.
+     */
+    private void reportGap() {
+        android.content.SharedPreferences p = BlockStore.prefs(this);
+        final long from = p.getLong("beat", 0), now = System.currentTimeMillis(), kid = BlockStore.kid(this);
+        if (from <= 0 || kid <= 0 || !BlockStore.enabled(this) || now - from < 6000 || now - from > 86400000L
+            || android.os.SystemClock.elapsedRealtime() < p.getLong("beatUp", 0)) return;
+        java.util.Map<String, Long> used = new java.util.HashMap<>();
+        try {
+            UsageEvents ev = ((UsageStatsManager) getSystemService(USAGE_STATS_SERVICE)).queryEvents(from, now);
+            UsageEvents.Event e = new UsageEvents.Event();
+            String on = null; long since = 0;
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e);
+                int t = e.getEventType();
+                if (t != UsageEvents.Event.ACTIVITY_RESUMED && t != UsageEvents.Event.ACTIVITY_PAUSED) continue;
+                if (on != null) used.merge(on, e.getTimeStamp() - since, Long::sum);
+                on = t == UsageEvents.Event.ACTIVITY_RESUMED && blockedAt(e.getPackageName(), e.getTimeStamp()) ? e.getPackageName() : null;
+                since = e.getTimeStamp();
+            }
+            if (on != null) used.merge(on, now - since, Long::sum);
+        } catch (Exception e) { return; }
+        org.json.JSONArray apps = new org.json.JSONArray();
+        long total = 0;
+        android.content.pm.PackageManager pm = getPackageManager();
+        for (java.util.Map.Entry<String, Long> x : used.entrySet()) {
+            if (x.getValue() < 1500) continue; // piscou antes do bloqueio cobrir
+            total += x.getValue();
+            String name = x.getKey();
+            try { name = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(x.getKey(), 0))); } catch (Exception ignored) { }
+            try { apps.put(new org.json.JSONObject().put("name", name).put("secs", x.getValue() / 1000)); } catch (Exception ignored) { }
+        }
+        if (total < 3000) return;
+        final String body;
+        try { body = new org.json.JSONObject().put("start", from).put("secs", total / 1000).put("apps", apps).toString(); } catch (Exception e) { return; }
+        android.util.Log.i("GtBlock", "bloqueio ficou fora: " + body);
+        new Thread(() -> {
+            java.net.HttpURLConnection c = null;
+            try {
+                String cookie = android.webkit.CookieManager.getInstance().getCookie(BASE);
+                if (cookie == null || cookie.isEmpty()) return;
+                c = (java.net.HttpURLConnection) new java.net.URL(BASE + "/api/kids/" + kid + "/bypass").openConnection();
+                c.setConnectTimeout(8000); c.setReadTimeout(8000); c.setDoOutput(true); c.setRequestMethod("POST");
+                c.setRequestProperty("Cookie", cookie); c.setRequestProperty("Content-Type", "application/json");
+                try (java.io.OutputStream o = c.getOutputStream()) { o.write(body.getBytes("UTF-8")); }
+                android.util.Log.i("GtBlock", "aviso aos pais: " + c.getResponseCode());
+            } catch (Exception e) { android.util.Log.w("GtBlock", "aviso aos pais", e);
+            } finally { if (c != null) c.disconnect(); }
+        }).start();
+    }
+
+    /** o app estava bloqueado nesse instante (pelas regras guardadas no aparelho) */
+    private boolean blockedAt(String pkg, long t) {
+        if (pkg == null || pkg.equals(getPackageName()) || BlockStore.isUnlocked(this, pkg)) return false;
+        String g = BlockStore.groups(this).optString(pkg, "");
+        if (g.isEmpty() || g.equals("free")) return false;
+        return g.equals("always") || BlockStore.locked(this) || t >= BlockStore.allowed(this).optLong(g, 0);
+    }
+
     /** "?app=Nome&g=game" do app que a criança está usando (vazio no GameTask, na tela inicial ou com a tela apagada), para o card dela */
     private String usingQuery() {
         try {
@@ -252,6 +317,7 @@ public class BlockService extends Service {
 
     @Override public void onDestroy() {
         h.removeCallbacksAndMessages(null);
+        BlockStore.prefs(this).edit().remove("beat").apply(); // parou do jeito normal (bloqueio desligado): não é burla
         if (screenOffOn) { try { unregisterReceiver(screenOff); } catch (Exception ignored) { } screenOffOn = false; }
         super.onDestroy();
     }

@@ -1751,6 +1751,16 @@ async function adminKids(pane, refresh) {
       <div class="list">${adults.map(k => `<div class="item ${k.active ? '' : 'off'}"><div class="ic" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</div>
       <div class="grow"><div class="t">${esc(k.name)}</div><div class="s">${k.active ? 'Jogando' : 'Fora do jogo'}</div></div>
       <div class="btns">${k.active ? `<button class="btn ghost sm" data-out="${k.id}">Tirar</button>` : `<button class="btn ghost sm" data-in="${k.id}">Voltar</button>`}</div></div>`).join('')}</div></section>` : ''}`;
+  // vezes em que o bloqueio de apps foi desligado (alguém tocou em "Parar") e a criança usou um app bloqueado
+  api('GET', '/admin/bypasses').then(list => {
+    if (!list.length) return;
+    const by = {}; for (const b of list) { const x = by[b.name] || (by[b.name] = { n: 0, secs: 0 }); x.n++; x.secs += b.secs; }
+    const when = (s) => { const d = new Date(s); return `${d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' })} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
+    pane.insertAdjacentHTML('afterbegin', `<section class="box bypass-box"><div class="box-h"><h2 class="d">${im('lock')}Bloqueio desligado</h2></div>
+      <p class="lead">${Object.entries(by).map(([n, x]) => `<b>${esc(n)}</b>: ${pl(x.n, 'vez', 'vezes')}, ${hm(x.secs)} sem bloqueio`).join(' · ')} <span class="muted">(últimos 7 dias)</span></p>
+      <div class="list">${list.map(b => `<div class="item"><div class="grow"><div class="t">${esc(b.name)} · ${when(b.started_at)} · ${hm(b.secs)}</div><div class="s">${esc(b.apps || 'app bloqueado')}</div></div></div>`).join('')}</div>
+      <p class="hint">Alguém tocou em "Parar" no GameTask e usou jogos ou vídeos até o bloqueio voltar. Se quiser, desconte o tempo na Carteira.</p></section>`);
+  }).catch(() => {});
   // filho com computador ligado: botão que abre o que ele fez no computador
   api('GET', '/admin/pc').then(pcs => {
     if (pcs.length) for (const k of kids) if (k.active && !k.adult)

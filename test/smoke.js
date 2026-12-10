@@ -676,6 +676,12 @@ const step = (m) => console.log('✔', m);
     assert.equal(await pcWho({ kid: ber }), 200); // filho sem PIN: só escolher
     await pcPost(pcTok, [{ start: new Date(Date.now() - 5 * 60000).toISOString(), secs: 120, app: 'Roblox.exe', title: 'Roblox', kid: ber }]);
     assert.equal((await ok('GET', '/api/kids')).find(k => k.id === ber).pc.secs, 120);
+    // bloqueio de apps desligado no aparelho ("Parar"): o app conta o que foi usado e os pais veem; o mesmo aviso não duplica
+    const byp = { start: Date.now() - 60000, secs: 95, apps: [{ name: 'Roblox', secs: 95 }] };
+    await ok('POST', `/api/kids/${ber}/bypass`, byp); await ok('POST', `/api/kids/${ber}/bypass`, byp);
+    const bl = await ok('GET', '/api/admin/bypasses');
+    assert.equal(bl.length, 1); assert.equal(bl[0].name, 'Bernardo'); assert.equal(bl[0].apps, 'Roblox 2 min'); assert.equal(bl[0].secs, 95);
+    assert.equal((await api('POST', `/api/kids/${ber}/bypass`, { start: 'x', secs: 5 })).status, 400);
     await ok('POST', '/api/auth/parent/exit');
     assert.equal((await api('GET', `/api/admin/pc/day?kid=${eva}`)).status, 403); // sem o PIN dos pais, ninguém vê o detalhe
     await ok('POST', '/api/auth/parent', { pin: '1234' });

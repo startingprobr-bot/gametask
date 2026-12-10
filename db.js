@@ -150,6 +150,10 @@ const SCHEMA = [
 `CREATE TABLE IF NOT EXISTS pc_events (
   pc_id INT NOT NULL, family_id INT NOT NULL, kid_id INT NOT NULL, day DATE NOT NULL, started_at DATETIME NOT NULL, secs INT NOT NULL,
   app VARCHAR(80) NOT NULL, title VARCHAR(200) NOT NULL DEFAULT '', PRIMARY KEY (pc_id, started_at), INDEX(kid_id, day), INDEX(family_id))`,
+// O bloqueio de apps ficou fora do ar (alguém tocou em "Parar") e a criança usou um app bloqueado: quando, quanto e quais apps
+`CREATE TABLE IF NOT EXISTS bypasses (
+  id INT AUTO_INCREMENT PRIMARY KEY, family_id INT NOT NULL, kid_id INT NOT NULL, started_at DATETIME NOT NULL, secs INT NOT NULL,
+  apps VARCHAR(300) NOT NULL DEFAULT '', UNIQUE KEY u (kid_id, started_at), INDEX(family_id, started_at))`,
 ];
 
 // Colunas acrescentadas depois da primeira versão (MySQL 8 não tem ADD COLUMN IF NOT EXISTS)
