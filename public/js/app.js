@@ -646,19 +646,20 @@ setInterval(blockAllowSync, 1000);
 const BL_COLS = [['free', 'check', 'Livre'], ['game', 'game', 'Jogo'], ['video', 'tv', 'Vídeo'], ['always', 'lock', 'Sempre bloqueado']];
 async function blockBox(box) {
   const st = await GtAlarm.blockCheck();
-  const ready = st.usage && st.overlay;
+  const ready = st.usage && st.overlay && st.guard !== false; // guard: APK antigo não informa
   const groups = st.groups || {}, counts = { game: 0, video: 0, always: 0 };
   Object.values(groups).forEach(g => { if (counts[g] !== undefined) counts[g]++; });
   const map = blockMap(), mapped = Object.keys(map).length;
-  box.dataset.sum = !ready ? 'Falta liberar 2 permissões' : st.on ? `Ligado · ${counts.game} jogo(s), ${counts.video} vídeo(s), ${counts.always} bloqueado(s)` : 'Desligado';
+  box.dataset.sum = !ready ? 'Faltam permissões' : st.on ? `Ligado · ${counts.game} jogo(s), ${counts.video} vídeo(s), ${counts.always} bloqueado(s)` : 'Desligado';
   const head = box.classList.contains('acc-body') ? '' : '<div class="box-h"><h2 class="d">Bloqueio de apps</h2></div>';
   const save = (extra = {}) => GtAlarm.blockSave({ on: st.on, groups, pin: '', ...extra });
   if (!ready) {
     // sem as duas permissões não há bloqueio: mostra só elas, como passos obrigatórios
     const step = (n, good, title, text, what) => `<div class="bl-step ${good ? 'ok' : ''}"><span class="wiz-n">${good ? '✓' : n}</span><span class="grow"><b>${title}</b><small>${text}</small></span>${good ? '' : `<button class="btn green sm" data-bl="${what}">Permitir</button>`}</div>`;
-    box.innerHTML = `${head}<div class="bl-need">${im('lock')}<p><b>Para o bloqueio funcionar, o Android precisa de 2 permissões.</b> Sem elas o GameTask não consegue ver nem bloquear os jogos.</p></div>
+    box.innerHTML = `${head}<div class="bl-need">${im('lock')}<p><b>Para o bloqueio funcionar, o Android precisa destas permissões.</b> Sem elas o GameTask não consegue ver nem bloquear os jogos.</p></div>
       ${step(1, st.usage, 'Ver qual app está aberto', 'Na lista que abrir, procure GameTask e ligue a chave.', 'usage')}
       ${step(2, st.overlay, 'Mostrar a tela de bloqueio', 'Ligue "Permitir exibição sobre outros apps" para o GameTask.', 'overlay')}
+      ${st.guard === undefined ? '' : step(3, st.guard, 'Não deixar desligar o bloqueio', 'Em Acessibilidade, abra "Apps instalados" (ou "Serviços"), toque em "GameTask: bloqueio de apps" e ligue. Assim o "Parar" dos apps ativos não tira o bloqueio.', 'guard')}
       <p class="hint">Depois de ligar, volte para o GameTask. Os próximos passos aparecem sozinhos.</p>
       <div class="bl-help"><b>Apareceu "Acesso negado" ou "configurações restritas"?</b> É uma proteção do Android para apps baixados fora da Play Store.
         Abra as informações do GameTask, toque nos <b>três pontinhos (⋮)</b> no canto de cima, escolha <b>Permitir configurações restritas</b> e tente de novo.

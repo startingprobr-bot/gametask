@@ -4,4 +4,6 @@
     <string name="title_activity_main">GameTask</string>
     <string name="package_name">br.com.startingpro.gametask</string>
     <string name="custom_url_scheme">br.com.startingpro.gametask</string>
+    <string name="guard_name">GameTask: bloqueio de apps</string>
+    <string name="guard_desc">Vê qual app a criança abriu para bloquear jogos e vídeos fora do tempo ganho nas missões. Não lê nada do que aparece na tela.</string>
 </resources>

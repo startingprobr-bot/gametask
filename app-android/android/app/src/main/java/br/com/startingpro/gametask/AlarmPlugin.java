@@ -91,6 +91,7 @@ public class AlarmPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("usage", usageOk(ctx));
         r.put("overlay", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx));
+        r.put("guard", GuardService.on(ctx));
         r.put("on", BlockStore.enabled(ctx));
         r.put("pin", BlockStore.hasPin(ctx));
         r.put("groups", BlockStore.groups(ctx));
@@ -443,6 +444,8 @@ public class AlarmPlugin extends Plugin {
             i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
         } else if ("overlay".equals(what) && Build.VERSION.SDK_INT >= 23) {
             i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.getPackageName()));
+        } else if ("guard".equals(what)) {
+            i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
         } else if ("battery".equals(what)) {
             i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.getPackageName()));
         } else if ("autostart".equals(what)) { // Xiaomi: tela "Início automático"
