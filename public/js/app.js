@@ -432,22 +432,24 @@ if (GtAlarm) { setInterval(syncNativeAlarms, 5 * 60000); document.addEventListen
 // Ajustes > Sons e alarmes > Permissões deste aparelho: o que falta liberar no Android e um botão de teste
 async function nativeAlarmBox(box) {
   const st = await GtAlarm.check();
-  const ok = st.notifications && st.exact && st.fullScreen && st.battery;
-  const row = (good, text, btn) => `<div class="nat-row ${good ? 'ok' : ''}">${im(good ? 'check' : 'cross')}<span class="grow">${text}</span>${good ? '' : btn}</div>`;
+  const auto = !st.xiaomi || !!store.get('gt-wz-auto'); // o Android não conta se a Xiaomi liberou: vale o que a pessoa marcar
+  const ok = st.notifications && st.exact && st.fullScreen && st.battery && auto;
+  const row = (good, text, why, btn) => `<div class="nat-row ${good ? 'ok' : ''}">${im(good ? 'check' : 'cross')}<span class="grow"><b>${text}</b><small>${why}</small></span>${good ? '' : btn}</div>`;
   box.dataset.sum = ok ? 'Tudo certo' : 'Falta liberar algumas permissões';
   box.innerHTML = `${box.classList.contains('acc-body') ? '' : '<div class="box-h"><h2 class="d">Permissões deste aparelho</h2></div>'}
-    <p class="lead">Libere estas permissões para os alarmes tocarem no horário, mesmo com o app fechado ou o celular no silencioso.</p>
-    ${row(st.notifications, 'Notificações', '<button class="btn sm" data-nat="notif">Permitir</button>')}
-    ${row(st.exact, 'Alarmes no horário certo', '<button class="btn sm" data-nat="exact">Permitir</button>')}
-    ${row(st.fullScreen, 'Alarme na tela bloqueada', '<button class="btn sm" data-nat="fullScreen">Permitir</button>')}
-    ${row(st.battery, 'Bateria sem restrição', '<button class="btn sm" data-nat="battery">Permitir</button>')}
-    ${st.xiaomi ? `<div class="nat-row">${im('phone')}<span class="grow"><b>Celular Xiaomi:</b> ative o GameTask em <b>Inicialização automática</b>. Sem isso, o alarme só toca com o app aberto.</span><button class="btn sm" data-nat="autostart">Abrir</button></div>` : ''}
+    <p class="lead">O que o Android precisa liberar para o GameTask avisar neste aparelho, mesmo com o app fechado. Só aparece botão no que falta.</p>
+    ${row(st.notifications, 'Mostrar avisos', 'Recados, missão concluída e lembretes aparecem na barra do celular.', '<button class="btn sm" data-nat="notif">Permitir</button>')}
+    ${row(st.exact, 'Tocar na hora exata', 'Sem isso, o Android pode atrasar o alarme alguns minutos para poupar bateria.', '<button class="btn sm" data-nat="exact">Permitir</button>')}
+    ${row(st.fullScreen, 'Acender a tela no alarme', 'O alarme aparece em tela cheia, como um despertador, mesmo com o celular bloqueado.', '<button class="btn sm" data-nat="fullScreen">Permitir</button>')}
+    ${row(st.battery, 'Não fechar para poupar bateria', 'Escolha "Sem restrições". Assim o celular não fecha o GameTask sozinho.', '<button class="btn sm" data-nat="battery">Permitir</button>')}
+    ${st.xiaomi ? row(auto, 'Abrir sozinho (Xiaomi)', 'Ligue o GameTask em "Inicialização automática". O Android não conta se está ligado: depois de ligar, toque em "Já liguei".', '<button class="btn sm" data-nat="autostart">Abrir</button><button class="btn ghost sm" data-auto>Já liguei</button>') : ''}
     <div class="actions"><button class="btn green sm" id="natTest">Testar o alarme</button><button class="btn ghost sm" id="natWiz">Configurar passo a passo</button></div>
     <p class="hint">${st.scheduled === 1 ? '1 alarme agendado' : `${st.scheduled} alarmes agendados`} para os próximos 7 dias.</p>`;
   $$('[data-nat]', box).forEach(b => b.onclick = guard(async () => {
     if (b.dataset.nat === 'notif') await GtAlarm.askNotifications(); else await GtAlarm.openSettings({ what: b.dataset.nat });
     setTimeout(() => nativeAlarmBox(box).catch(() => {}), 800);
   }));
+  const au = $('[data-auto]', box); if (au) au.onclick = () => { store.set('gt-wz-auto', '1'); sfx.tap(); nativeAlarmBox(box).catch(() => {}); };
   $('#natWiz', box).onclick = () => nativeWizard(true);
   $('#natTest', box).onclick = guard(async () => { await GtAlarm.test({ seconds: 10 }); toast('O alarme vai tocar em 10 segundos. Pode bloquear a tela para ver.'); });
   addEventListener('focus', () => nativeAlarmBox(box).catch(() => {}), { once: true });
@@ -478,11 +480,12 @@ async function devicesBox(box, refresh) {
         <div class="field"><label>Quando acabar o <b>tempo de tela</b> de uma criança, toca</label>${sel('t_end', DV_TEND, d.t_end)}
           <p class="hint">"Só se começar neste aparelho": toca onde a criança deu o play. Para ser avisado também, marque <b>Sempre</b> no aparelho de um responsável.</p></div>
         <div class="field"><label>Quando acabar o <b>cronômetro de uma missão</b>, toca</label>${sel('m_end', DV_MEND, d.m_end)}</div>
-        ${sw('alarms', 'Lembretes de missões com horário e avisos programados', d.alarms)}
-        ${sw('warn', 'Avisos falados: restam 5, 3 e 1 minuto, 10 segundos e as batidas', d.warn)}
+        <span class="lab">O que toca neste aparelho</span>
+        ${sw('alarms', 'Lembretes das missões com horário', d.alarms, 'E os avisos que você programou em "Avisos programados".')}
+        ${sw('warn', 'Contagem falada do tempo de tela', d.warn, 'A voz diz "restam 5, 3 e 1 minuto" e faz as batidas no fim. Só fala no aparelho onde uma criança abriu o perfil dela.')}
         ${sw('msgs', 'Recados dos pais', d.msgs)}
-        ${sw('calls', 'Ligações da família', d.calls)}
-        ${sw('approvals', 'Aviso de missão concluída (pedido de aprovação)', d.approvals)}`}
+        ${sw('calls', 'Ligações da família', d.calls, 'Desmarcado, este aparelho some da lista de quem pode receber ligação.')}
+        ${sw('approvals', 'Criança marcou missão como feita', d.approvals, 'Avisa para você aprovar. Marque nos aparelhos dos pais.')}`}
         <div class="actions">${d.me && !web && NATIVE ? '<button type="button" class="btn green sm" data-test>Testar alarme</button>' : ''}${d.me ? '' : '<button type="button" class="btn red sm" data-rm>Remover</button>'}</div>
       </div></div>`;
   };
@@ -526,12 +529,12 @@ async function soundsGroup(box, refresh) {
   const sg = $('#sg', box);
   sg.innerHTML = `<section class="box" id="sgDev"><div class="box-h"><h2 class="d">Aparelhos e alarmes</h2></div></section>
     ${NATIVE && GtAlarm ? '<section class="box" id="sgPerm"><div class="box-h"><h2 class="d">Permissões deste aparelho</h2></div></section>' : ''}
-    ${full() ? '<section class="box" id="sgSnd"><div class="box-h"><h2 class="d">Som do fim do tempo</h2></div></section>' : ''}
+    ${full() ? '<section class="box" id="sgSnd"><div class="box-h"><h2 class="d">Som quando o tempo de tela acaba</h2></div></section>' : ''}
     <div id="sgAl"></div>`;
   await Promise.all([
     safeBlock($('#sgDev', sg), 'Aparelhos e alarmes', () => devicesBox($('#sgDev', sg), refresh)),
     NATIVE && GtAlarm ? safeBlock($('#sgPerm', sg), 'Permissões deste aparelho', () => nativeAlarmBox($('#sgPerm', sg))) : null,
-    full() ? safeBlock($('#sgSnd', sg), 'Som do fim do tempo', () => soundBox($('#sgSnd', sg))) : null,
+    full() ? safeBlock($('#sgSnd', sg), 'Som quando o tempo de tela acaba', () => soundBox($('#sgSnd', sg))) : null,
     withTimeout(adminAlarms($('#sgAl', sg), refresh), 12000).catch(() => {}),
   ].filter(Boolean));
   box.dataset.sum = 'Aparelhos, permissões, som do fim do tempo e avisos programados';
@@ -2409,7 +2412,7 @@ async function soundBox(box) {
   const i = await api('GET', '/sound/info');
   box.dataset.sum = i.has ? i.name : 'Som padrão do GameTask';
   const sm = box.parentElement?.querySelector(':scope > summary small'); if (sm) sm.textContent = box.dataset.sum;
-  const head = box.classList.contains('acc-body') ? '' : '<div class="box-h"><h2 class="d">Som do fim do tempo</h2></div>';
+  const head = box.classList.contains('acc-body') ? '' : '<div class="box-h"><h2 class="d">Som quando o tempo de tela acaba</h2></div>';
   box.innerHTML = `${head}<p class="lead">É o som que toca quando o tempo de tela de uma criança acaba. Escolha um arquivo de áudio curto (até 700 KB).</p>
     <div class="snd-now">${im('bell')}<span class="grow"><b>${i.has ? esc(i.name) : 'Som padrão do GameTask'}</b>${i.has ? `<small>${(i.size / 1024).toFixed(0)} KB</small>` : ''}</span></div>
     <div class="actions"><label class="btn green sm">Escolher um som<input id="sndFile" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" hidden></label>
@@ -2436,7 +2439,7 @@ async function soundBox(box) {
 }
 
 // Sanfona: cada bloco vira uma linha (ícone, título e resumo) que abre ao tocar. Lembra o que estava aberto.
-const ACC_IC = { 'Sons e alarmes': 'bell', 'Aparelhos e alarmes': 'phone', 'Permissões deste aparelho': 'check', 'Som do fim do tempo': 'bell', 'Bloqueio de apps': 'lock', 'App para Android': 'phone', 'Alarme deste celular': 'clock', 'Moedas': 'coin', 'Meu acesso': 'lock', 'Responsáveis': 'people', 'Avisos neste aparelho': 'bell', 'Avisos programados': 'clock', 'Últimos avisos enviados': 'check', 'Assinatura': 'moneybag', 'Este aparelho': 'gear' };
+const ACC_IC = { 'Sons e alarmes': 'bell', 'Aparelhos e alarmes': 'phone', 'Permissões deste aparelho': 'check', 'Som quando o tempo de tela acaba': 'bell', 'Bloqueio de apps': 'lock', 'App para Android': 'phone', 'Alarme deste celular': 'clock', 'Moedas': 'coin', 'Meu acesso': 'lock', 'Responsáveis': 'people', 'Avisos neste aparelho': 'bell', 'Avisos programados': 'clock', 'Assinatura': 'moneybag', 'Este aparelho': 'gear' };
 function accordion(pane) {
   const open = new Set((store.get('gt-acc') || '').split('|').filter(Boolean));
   $$(':scope > .box, :scope > #sgAl > .box', pane).forEach(el => {
@@ -2867,12 +2870,7 @@ async function adminAlarms(pane, refresh) {
         <div class="s"><b class="num">${esc(a.time)}</b> · ${when(a.weekdays)} · ${a.kid_id ? esc(kidOf(a.kid_id)?.name || '?') : 'toda a família'}</div></div>
         ${full() ? `<div class="btns"><button class="btn ghost sm" data-e="${a.id}">Editar</button></div>` : ''}</div>`).join('')}</div>` : zero('clock', 'Nenhum aviso programado ainda.')}
       <div class="field lead-time"><label for="rb">Tarefas com horário avisam</label><select id="rb" ${p.plus && full() ? '' : 'disabled'}>${[[0, 'na hora certa'], [5, '5 minutos antes'], [10, '10 minutos antes'], [15, '15 minutos antes'], [30, '30 minutos antes'], [60, '1 hora antes']].map(([v, l]) => `<option value="${v}" ${+p.remind_before === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        <p class="hint">Vale para as tarefas que têm horário (natação 18h, por exemplo) e só avisa quem ainda não fez.</p></div></section>
-    ${p.plus ? `<section class="box" data-sum="Para conferir se um aviso saiu"><div class="box-h"><h2 class="d">Últimos avisos enviados</h2></div>
-      <p class="lead">Se um aviso não tocou, veja aqui se ele saiu e em quantos aparelhos chegou.</p>
-      ${p.log?.length ? `<div class="list">${p.log.map(l => `<div class="item"><div class="ic">${im(l.fail || !l.ok ? 'cross' : 'check')}</div><div class="grow"><div class="t">${esc(l.title)}</div>
-        <div class="s">${new Date(l.created_at.replace(' ', 'T') + (l.created_at.endsWith('Z') ? '' : 'Z')).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · chegou em ${pl(l.ok, 'aparelho', 'aparelhos')}${l.fail ? ` · falhou em ${l.fail}` : ''}${l.err ? ` · ${esc(l.err)}` : ''}</div></div></div>`).join('')}</div>`
-        : zero('clock', 'Nenhum aviso enviado ainda.')}</section>` : ''}`;
+        <p class="hint">Vale para as tarefas que têm horário (natação 18h, por exemplo) e só avisa quem ainda não fez.</p></div></section>`;
 
   const on = $('#on'); if (on) on.onclick = guard(async () => {
     on.disabled = true;

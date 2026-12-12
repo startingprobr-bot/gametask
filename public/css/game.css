@@ -1046,6 +1046,8 @@ button.meter:active{transform:scale(.98)}
 .nat-row:first-of-type{border-top:0}
 .nat-row img{width:28px;height:28px}
 .nat-row.ok{color:var(--ink-soft)}
+.nat-row small{display:block;font-weight:600;font-size:13px;color:var(--ink-soft);margin-top:2px}
+.nat-row .btn+.btn{margin-left:4px}
 
 /* ---- Tela da criança mais enxuta (v4) ---- */
 /* uma coluna só em qualquer tela: as missões seguem a ordem do dia */

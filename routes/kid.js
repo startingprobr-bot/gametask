@@ -226,7 +226,10 @@ router.post('/kids/:id/timer/:rid', async (req, res) => {
 });
 // Som do fim do tempo escolhido pela família: o app baixa e guarda no aparelho (v muda quando troca)
 router.get('/sound/info', async (req, res) => {
-  const [[f]] = await pool.query('SELECT end_sound_name name, end_sound_type type, LENGTH(end_sound) size, MD5(end_sound) v FROM families WHERE id=?', [req.fid]);
+  // shortcut: em produção esta consulta deu erro 500 sem motivo visível; devolve o som padrão e o código do erro para investigar
+  const [[f]] = await pool.query('SELECT end_sound_name name, end_sound_type type, LENGTH(end_sound) size, MD5(end_sound) v FROM families WHERE id=?', [req.fid])
+    .catch(e => { console.error('sound/info:', e); return [[{ err: e.code || e.message }]]; });
+  if (f?.err) return res.json({ has: false, name: null, type: null, size: 0, v: '', err: f.err });
   res.json({ has: !!f?.size, name: f?.name || null, type: f?.type || null, size: +f?.size || 0, v: f?.v || '' });
 });
 router.get('/sound/end', async (req, res) => {

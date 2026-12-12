@@ -89,6 +89,7 @@ const step = (m) => console.log('✔', m);
     assert.equal((await api('GET', '/api/admin/tasks')).status, 403); step('admin bloqueado sem PIN');
     assert.equal((await api('POST', '/api/auth/parent', { pin: '0000' })).status, 401);
     await ok('POST', '/api/auth/parent', { pin: '1234' }); step('PIN do responsável libera admin');
+    assert.equal((await ok('GET', '/api/sound/info')).has, false); // som do fim do tempo: sem som escolhido ainda
 
     const eva = (await ok('POST', '/api/admin/kids', { name: 'Eva', avatar: '🦄' })).id;
     const ber = (await ok('POST', '/api/admin/kids', { name: 'Bernardo', avatar: '🤖' })).id;
