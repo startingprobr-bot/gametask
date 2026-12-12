@@ -258,6 +258,17 @@ router.post('/kids/:id/bypass', async (req, res) => {
   res.json({ ok: true });
 });
 
+// O app Android avisa na hora: alguém tentou desativar ou desativou a proteção contra desinstalar (passo antes de desinstalar)
+const ALERTS = { try: 'Tentou desativar a proteção contra desinstalar o GameTask', off: 'Desativou a proteção contra desinstalar o GameTask. O próximo passo é desinstalar.' };
+router.post('/kids/:id/alert', async (req, res) => {
+  const kid = await ownKid(req, res); if (!kid) return;
+  const msg = ALERTS[req.body?.kind];
+  if (!msg) return res.status(400).json({ error: 'Aviso desconhecido' });
+  await pool.query('INSERT IGNORE INTO bypasses (family_id,kid_id,started_at,secs,apps) VALUES (?,?,UTC_TIMESTAMP(),0,?)', [req.fid, kid.id, msg]);
+  push.sendToFamily(req.fid, { title: `Atenção: ${kid.name} mexeu no GameTask`, body: msg, tag: 'alert' + kid.id, url: '/app#/' }, 'approvals').catch(() => {});
+  res.json({ ok: true });
+});
+
 // Doação de minutos entre irmãos (só nos prêmios em que os pais liberaram): quem doa perde, quem recebe ganha.
 // Só dá para doar tempo já aprovado e com o cronômetro parado.
 router.get('/kids/:id/donate-targets', async (req, res) => {

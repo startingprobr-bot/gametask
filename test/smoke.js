@@ -682,6 +682,9 @@ const step = (m) => console.log('✔', m);
     const bl = await ok('GET', '/api/admin/bypasses');
     assert.equal(bl.length, 1); assert.equal(bl[0].name, 'Bernardo'); assert.equal(bl[0].apps, 'Roblox 2 min'); assert.equal(bl[0].secs, 95);
     assert.equal((await api('POST', `/api/kids/${ber}/bypass`, { start: 'x', secs: 5 })).status, 400);
+    await ok('POST', `/api/kids/${ber}/alert`, { kind: 'off' }); // desativou a proteção contra desinstalar: aparece na mesma lista, sem tempo
+    assert.ok((await ok('GET', '/api/admin/bypasses')).some(b => b.secs === 0 && /Desativou a proteção/.test(b.apps)));
+    assert.equal((await api('POST', `/api/kids/${ber}/alert`, { kind: 'x' })).status, 400);
     await ok('POST', '/api/auth/parent/exit');
     assert.equal((await api('GET', `/api/admin/pc/day?kid=${eva}`)).status, 403); // sem o PIN dos pais, ninguém vê o detalhe
     await ok('POST', '/api/auth/parent', { pin: '1234' });
