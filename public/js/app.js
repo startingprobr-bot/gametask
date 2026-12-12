@@ -646,7 +646,7 @@ setInterval(blockAllowSync, 1000);
 const BL_COLS = [['free', 'check', 'Livre'], ['game', 'game', 'Jogo'], ['video', 'tv', 'Vídeo'], ['always', 'lock', 'Sempre bloqueado']];
 async function blockBox(box) {
   const st = await GtAlarm.blockCheck();
-  const ready = st.usage && st.overlay && st.guard !== false; // guard: APK antigo não informa
+  const ready = st.usage && st.overlay && st.guard !== false && st.admin !== false; // guard/admin: APK antigo não informa
   const groups = st.groups || {}, counts = { game: 0, video: 0, always: 0 };
   Object.values(groups).forEach(g => { if (counts[g] !== undefined) counts[g]++; });
   const map = blockMap(), mapped = Object.keys(map).length;
@@ -660,6 +660,7 @@ async function blockBox(box) {
       ${step(1, st.usage, 'Ver qual app está aberto', 'Na lista que abrir, procure GameTask e ligue a chave.', 'usage')}
       ${step(2, st.overlay, 'Mostrar a tela de bloqueio', 'Ligue "Permitir exibição sobre outros apps" para o GameTask.', 'overlay')}
       ${st.guard === undefined ? '' : step(3, st.guard, 'Não deixar desligar o bloqueio', 'Em Acessibilidade, abra "Apps instalados" (ou "Serviços"), toque em "GameTask: bloqueio de apps" e ligue. Assim o "Parar" dos apps ativos não tira o bloqueio.', 'guard')}
+      ${st.admin === undefined ? '' : step(4, st.admin, 'Não deixar desinstalar o GameTask', 'Toque em "Ativar". Enquanto estiver ativo, o Android não deixa desinstalar o GameTask sem passar pelas Configurações, que o bloqueio protege com o PIN.', 'admin')}
       <p class="hint">Depois de ligar, volte para o GameTask. Os próximos passos aparecem sozinhos.</p>
       <div class="bl-help"><b>Apareceu "Acesso negado" ou "configurações restritas"?</b> É uma proteção do Android para apps baixados fora da Play Store.
         Abra as informações do GameTask, toque nos <b>três pontinhos (⋮)</b> no canto de cima, escolha <b>Permitir configurações restritas</b> e tente de novo.

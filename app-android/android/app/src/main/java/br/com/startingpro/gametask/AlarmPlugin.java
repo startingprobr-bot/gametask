@@ -92,6 +92,7 @@ public class AlarmPlugin extends Plugin {
         r.put("usage", usageOk(ctx));
         r.put("overlay", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx));
         r.put("guard", GuardService.on(ctx));
+        r.put("admin", AdminReceiver.on(ctx));
         r.put("on", BlockStore.enabled(ctx));
         r.put("pin", BlockStore.hasPin(ctx));
         r.put("groups", BlockStore.groups(ctx));
@@ -444,6 +445,10 @@ public class AlarmPlugin extends Plugin {
             i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
         } else if ("overlay".equals(what) && Build.VERSION.SDK_INT >= 23) {
             i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.getPackageName()));
+        } else if ("admin".equals(what)) {
+            i = new Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, new android.content.ComponentName(ctx, AdminReceiver.class))
+                .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Assim o GameTask não pode ser desinstalado sem um responsável. Ele não apaga, trava nem lê nada.");
         } else if ("guard".equals(what)) {
             i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
         } else if ("battery".equals(what)) {
