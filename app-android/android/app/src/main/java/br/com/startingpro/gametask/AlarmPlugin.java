@@ -181,6 +181,7 @@ public class AlarmPlugin extends Plugin {
         if (Build.VERSION.SDK_INT >= 26 && !ctx.getPackageManager().canRequestPackageInstalls()) { call.reject("permission"); return; }
         final String url = call.getString("url", "");
         if (!url.startsWith(AlarmPlugin.SITE + "/")) { call.reject("Endereço inválido."); return; }
+        BlockStore.installGrace(ctx, 5 * 60 * 1000); // Play Store e instalador livres durante a atualização
         new Thread(() -> {
             java.net.HttpURLConnection c = null;
             android.content.pm.PackageInstaller.Session s = null;
@@ -211,6 +212,7 @@ public class AlarmPlugin extends Plugin {
                 call.resolve();
             } catch (Exception e) {
                 if (s != null) { try { s.abandon(); } catch (Exception ignored) { } }
+                BlockStore.installGrace(ctx, 0);
                 call.reject("Não deu para baixar a atualização. Confira a internet e tente de novo.");
             } finally { if (c != null) c.disconnect(); }
         }).start();

@@ -13,6 +13,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (action.equals(BlockService.WATCH)) { BlockService.sync(ctx); return; } // religa o vigia do bloqueio se alguém parou
         if (action.equals(Intent.ACTION_BOOT_COMPLETED) || action.equals("android.intent.action.MY_PACKAGE_REPLACED")
             || action.equals("android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED")) {
+            if (action.equals("android.intent.action.MY_PACKAGE_REPLACED")) BlockStore.installGrace(ctx, 0); // atualizou: a Play Store volta a ficar bloqueada
             AlarmScheduler.scheduleSaved(ctx);
             BlockService.sync(ctx); // bloqueio de apps volta sozinho depois de reiniciar
             return;

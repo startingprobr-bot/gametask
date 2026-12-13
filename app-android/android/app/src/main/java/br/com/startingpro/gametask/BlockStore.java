@@ -77,6 +77,14 @@ public class BlockStore {
     /** o responsável abriu as configurações pelo GameTask: só elas ficam livres por alguns minutos */
     static void settingsGrace(Context c, long ms) { prefs(c).edit().putLong("settings", System.currentTimeMillis() + ms).apply(); }
 
+    /** O app está se atualizando: a Play Store (Play Protect) e o instalador do Android ficam livres por alguns minutos,
+     *  senão a tela de bloqueio cobre a confirmação e a atualização falha. */
+    static void installGrace(Context c, long ms) { prefs(c).edit().putLong("install", ms <= 0 ? 0 : System.currentTimeMillis() + ms).apply(); }
+
+    private static boolean installerApp(String pkg) {
+        return pkg.equals("com.android.vending") || pkg.contains("packageinstaller");
+    }
+
     private static boolean settingsApp(String pkg) {
         return pkg.equals("com.android.settings") || pkg.equals("com.miui.securitycenter") || pkg.equals("com.samsung.android.lool")
             || pkg.equals("com.android.permissioncontroller") || pkg.equals("com.google.android.permissioncontroller");
@@ -107,6 +115,7 @@ public class BlockStore {
     static String blockedGroup(Context c, String pkg) {
         if (pkg == null || !enabled(c) || paused(c) || pkg.equals(c.getPackageName()) || isUnlocked(c, pkg)) return null;
         if (settingsApp(pkg) && System.currentTimeMillis() < prefs(c).getLong("settings", 0)) return null;
+        if (installerApp(pkg) && System.currentTimeMillis() < prefs(c).getLong("install", 0)) return null;
         String g = groups(c).optString(pkg, "");
         if (g.isEmpty() || g.equals("free")) return null;
         if (g.equals("always")) return g;
