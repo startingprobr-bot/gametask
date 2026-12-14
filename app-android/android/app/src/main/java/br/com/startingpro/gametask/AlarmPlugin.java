@@ -462,8 +462,13 @@ public class AlarmPlugin extends Plugin {
         } else {
             i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
         }
+        BlockStore.settingsGrace(ctx, 3 * 60 * 1000);
+        // a tela de "administrador do dispositivo" recusa abrir como nova tarefa: abre por cima do app
+        if ("admin".equals(what) && getActivity() != null) {
+            try { getActivity().startActivity(i); call.resolve(); return; } catch (Exception ignored) { }
+        }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        BlockStore.settingsGrace(ctx, 3 * 60 * 1000); // o responsável está nas configurações pelo GameTask: só elas ficam livres
+
         try { ctx.startActivity(i); }
         catch (Exception e) { // tela da marca não existe: abre os detalhes do app
             try { ctx.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }

@@ -649,7 +649,9 @@ setInterval(blockAllowSync, 1000);
 const BL_COLS = [['free', 'check', 'Livre'], ['game', 'game', 'Jogo'], ['video', 'tv', 'Vídeo'], ['always', 'lock', 'Sempre bloqueado']];
 async function blockBox(box) {
   const st = await GtAlarm.blockCheck();
-  const ready = st.usage && st.overlay && st.guard !== false && st.admin !== false; // guard/admin: APK antigo não informa
+  const ready = st.usage && st.overlay; // sem estas duas não há bloqueio; as proteções (3 e 4) aparecem como aviso, sem travar a tela
+  const prot = [st.guard === false && ['guard', 'Não deixar desligar o bloqueio', 'Em Acessibilidade, toque em "GameTask: bloqueio de apps" e ligue. Assim o "Parar" dos apps ativos não tira o bloqueio.'],
+    st.admin === false && ['admin', 'Não deixar desinstalar o GameTask', 'Toque em "Ativar". Enquanto estiver ativo, o Android não deixa desinstalar o GameTask sem passar pelas Configurações.']].filter(Boolean);
   const groups = st.groups || {}, counts = { game: 0, video: 0, always: 0 };
   Object.values(groups).forEach(g => { if (counts[g] !== undefined) counts[g]++; });
   const map = blockMap(), mapped = Object.keys(map).length;
@@ -662,8 +664,6 @@ async function blockBox(box) {
     box.innerHTML = `${head}<div class="bl-need">${im('lock')}<p><b>Para o bloqueio funcionar, o Android precisa destas permissões.</b> Sem elas o GameTask não consegue ver nem bloquear os jogos.</p></div>
       ${step(1, st.usage, 'Ver qual app está aberto', 'Na lista que abrir, procure GameTask e ligue a chave.', 'usage')}
       ${step(2, st.overlay, 'Mostrar a tela de bloqueio', 'Ligue "Permitir exibição sobre outros apps" para o GameTask.', 'overlay')}
-      ${st.guard === undefined ? '' : step(3, st.guard, 'Não deixar desligar o bloqueio', 'Em Acessibilidade, abra "Apps instalados" (ou "Serviços"), toque em "GameTask: bloqueio de apps" e ligue. Assim o "Parar" dos apps ativos não tira o bloqueio.', 'guard')}
-      ${st.admin === undefined ? '' : step(4, st.admin, 'Não deixar desinstalar o GameTask', 'Toque em "Ativar". Enquanto estiver ativo, o Android não deixa desinstalar o GameTask sem passar pelas Configurações, que o bloqueio protege com o PIN.', 'admin')}
       <p class="hint">Depois de ligar, volte para o GameTask. Os próximos passos aparecem sozinhos.</p>
       <div class="bl-help"><b>Apareceu "Acesso negado" ou "configurações restritas"?</b> É uma proteção do Android para apps baixados fora da Play Store.
         Abra as informações do GameTask, toque nos <b>três pontinhos (⋮)</b> no canto de cima, escolha <b>Permitir configurações restritas</b> e tente de novo.
@@ -675,11 +675,13 @@ async function blockBox(box) {
   const done = (n, ok) => `<span class="wiz-n">${ok ? '✓' : n}</span>`, cls = (ok) => ok ? 'ok' : '';
   const nApps = counts.game + counts.video + counts.always;
   box.innerHTML = `${head}<p class="lead">Jogos e vídeos só abrem enquanto o cronômetro do prêmio estiver correndo.</p>
+    ${prot.map(([w, t, x]) => `<div class="bl-step warn"><span class="wiz-n">!</span><span class="grow"><b>${t}</b><small>${x}</small></span><button class="btn green sm" data-prot="${w}">Permitir</button></div>`).join('')}
     <button type="button" class="bl-step act ${cls(nApps)}" id="blApps">${done(1, nApps)}<span class="grow"><b>Escolher os apps</b><small>${nApps ? `${counts.game} jogo(s), ${counts.video} vídeo(s), ${counts.always} sempre bloqueado(s)` : 'Diga quais apps são jogos e vídeos'}</small></span>${SVG.back.replace('<svg', '<svg class="chev"')}</button>
     <button type="button" class="bl-step act ${cls(mapped)}" id="blMap">${done(2, mapped)}<span class="grow"><b>Qual prêmio libera cada grupo</b><small>${mapped ? `${mapped} prêmio(s) ligado(s)` : 'Ex.: Videogame libera os jogos'}</small></span>${SVG.back.replace('<svg', '<svg class="chev"')}</button>
     <div class="bl-step ${cls(st.pin)}">${done(3, st.pin)}<span class="grow"><b>PIN de desbloqueio</b><small>${st.pin ? 'Definido. Digite outro para trocar.' : 'Na tela de bloqueio, "Sou responsável" pede este PIN.'}</small>
       <input id="blPin" type="password" inputmode="numeric" maxlength="8" placeholder="4 a 8 números"></span></div>
     <label class="bl-on"><input type="checkbox" id="blOn" ${st.on ? 'checked' : ''}><span><b>Bloqueio ligado neste aparelho</b><small>${st.on ? 'Os apps escolhidos estão protegidos.' : 'Ligue quando terminar os passos.'}</small></span></label>`;
+  $$('[data-prot]', box).forEach(b => b.onclick = guard(async () => { await GtAlarm.openSettings({ what: b.dataset.prot }); addEventListener('focus', () => blockBox(box).catch(() => {}), { once: true }); }));
   $('#blOn', box).onchange = guard(async (e) => {
     const pin = $('#blPin', box).value.trim();
     if (e.target.checked && !st.pin && !/^\d{4,8}$/.test(pin)) { e.target.checked = false; throw new Error('Antes, defina o PIN de desbloqueio (passo 3)'); }

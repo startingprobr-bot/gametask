@@ -1183,6 +1183,8 @@ button.meter:active{transform:scale(.98)}
 .bl-step.act{cursor:pointer;border-radius:14px}
 .bl-step.act:active{background:var(--mist)}
 .bl-step b{display:block;font-size:16px}
+.bl-step.warn{background:#fff6dd;border-radius:14px;border-top:0;margin-bottom:8px}
+.bl-step.warn .wiz-n{background:#f5a524;color:#fff}
 .bl-step small{display:block;font-weight:700;font-size:13px;color:var(--ink-soft);margin-top:2px}
 .bl-step input{margin-top:8px;width:100%;max-width:220px;min-height:44px;padding:0 12px;border-radius:12px;border:2px solid var(--mist-2);font:inherit;font-weight:800;letter-spacing:.2em}
 .bl-step.ok .wiz-n{background:var(--green)}
