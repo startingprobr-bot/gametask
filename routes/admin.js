@@ -180,19 +180,50 @@ router.delete('/tasks/:id', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 // Tirar a tarefa só de um filho: as outras pessoas continuam com ela
-router.delete('/kids/:kid/tasks/:id', wrap(async (req, res) => {
-  const kid = await famKid({ ...req, params: { id: req.params.kid } }), id = +req.params.id;
-  if (!kid || !await ownsTask(req, id)) return res.status(404).json({ error: 'Não encontrada' });
+async function dropKid(fid, id, kid) {
   const [[t]] = await pool.query('SELECT all_kids FROM tasks WHERE id=?', [id]);
   if (t.all_kids) { // "todos" vira uma lista escolhida, sem este filho
-    const [who] = await pool.query('SELECT id FROM kids WHERE family_id=? AND active=1' + (t.all_kids === 1 ? ' AND adult=0' : ''), [req.fid]);
+    const [who] = await pool.query('SELECT id FROM kids WHERE family_id=? AND active=1' + (t.all_kids === 1 ? ' AND adult=0' : ''), [fid]);
     await pool.query('UPDATE tasks SET all_kids=0 WHERE id=?', [id]);
     await pool.query('DELETE FROM task_kids WHERE task_id=?', [id]);
     const rest = who.map(k => k.id).filter(k => k !== kid);
     if (rest.length) await pool.query('INSERT INTO task_kids (task_id,kid_id) VALUES ?', [rest.map(k => [id, k])]);
   } else await pool.query('DELETE FROM task_kids WHERE task_id=? AND kid_id=?', [id, kid]);
   await pool.query('DELETE FROM task_order WHERE kid_id=? AND task_id=?', [kid, id]);
+}
+// Dar a tarefa a um filho: se já é de todos, nada muda (adulto em "os filhos" vira lista escolhida com ele)
+async function addKid(fid, id, kid) {
+  const [[t]] = await pool.query('SELECT all_kids FROM tasks WHERE id=?', [id]);
+  const [[k]] = await pool.query('SELECT adult FROM kids WHERE id=?', [kid]);
+  if (t.all_kids === 2 || (t.all_kids === 1 && !k.adult)) return;
+  if (t.all_kids === 1) {
+    const [who] = await pool.query('SELECT id FROM kids WHERE family_id=? AND active=1 AND adult=0', [fid]);
+    await pool.query('UPDATE tasks SET all_kids=0 WHERE id=?', [id]);
+    await pool.query('DELETE FROM task_kids WHERE task_id=?', [id]);
+    if (who.length) await pool.query('INSERT INTO task_kids (task_id,kid_id) VALUES ?', [who.map(x => [id, x.id])]);
+  }
+  await pool.query('INSERT IGNORE INTO task_kids (task_id,kid_id) VALUES (?,?)', [id, kid]);
+}
+router.delete('/kids/:kid/tasks/:id', wrap(async (req, res) => {
+  const kid = await famKid({ ...req, params: { id: req.params.kid } }), id = +req.params.id;
+  if (!kid || !await ownsTask(req, id)) return res.status(404).json({ error: 'Não encontrada' });
+  await dropKid(req.fid, id, kid);
   res.json({ ok: true });
+}));
+// Várias tarefas de uma vez (modo de seleção da aba Tarefas): dar a um filho, tirar de um filho, ativar ou desativar
+router.post('/tasks/bulk', wrap(async (req, res) => {
+  const [mine] = await pool.query('SELECT id FROM tasks WHERE family_id=?', [req.fid]);
+  const own = new Set(mine.map(t => t.id));
+  const ids = [...new Set((req.body.ids || []).map(Number))].filter(id => own.has(id));
+  if (!ids.length) return res.status(400).json({ error: 'Escolha as tarefas' });
+  const a = req.body.action;
+  if (a === 'add' || a === 'remove') {
+    const kid = await famKid({ ...req, params: { id: req.body.kid_id } });
+    if (!kid) return res.status(404).json({ error: 'Filho não encontrado' });
+    for (const id of ids) await (a === 'add' ? addKid : dropKid)(req.fid, id, kid);
+  } else if (a === 'on' || a === 'off') await pool.query('UPDATE tasks SET active=? WHERE id IN (?) AND family_id=?', [a === 'on' ? 1 : 0, ids, req.fid]);
+  else return res.status(400).json({ error: 'Ação desconhecida' });
+  res.json({ ok: true, n: ids.length });
 }));
 router.post('/tasks', wrap(async (req, res) => {
   const e = taskErr(req.body); if (e) return res.status(400).json({ error: e });

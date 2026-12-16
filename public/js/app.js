@@ -1888,7 +1888,7 @@ async function adminTasks(pane, refresh) {
   // linha curta: quando (com o horário, se tiver) e moedas; na visão da família, para quem é (se não for de todos)
   const line = (t) => [esc(when(t)) + (t.time ? ' · <b class="tm">' + esc(t.time) + '</b>' : ''), t.coins > 0 ? pl(t.coins, 'moeda', 'moedas') : '', +t.minutes > 0 ? `cronômetro de ${num(t.minutes)} min` : '', t.kid_made ? `Criada por ${esc(kids.find(k => k.id === t.kid_made)?.name || 'um filho')}` : !kid && t.all_kids !== 1 ? esc(who(t)) : ''].filter(Boolean).join(' · ');
   const pen = (t) => `<button class="btn ghost sm icon-only" data-e="${t.id}" aria-label="Editar ${esc(t.title)}" title="Editar">${im('pencil')}</button>`;
-  const plain = (t) => `<div class="item off"><div class="ic">${im(t.icon)}</div><div class="grow"><div class="t">${esc(t.title)}</div>
+  const plain = (t) => `<div class="item off" data-id="${t.id}"><div class="ic">${im(t.icon)}</div><div class="grow"><div class="t">${esc(t.title)}</div>
       <div class="s">${line(t)}</div></div><div class="btns">${pen(t)}</div></div>`;
   const rows = () => order.map(id => { const t = byId[id]; return `<div class="item" data-id="${t.id}">
       <button type="button" class="grip" aria-label="Mover ${esc(t.title)}. Use as setas para subir ou descer">${SVG.grip}</button>
@@ -1896,7 +1896,7 @@ async function adminTasks(pane, refresh) {
       <div class="btns">${pen(t)}</div></div>`; }).join('');
   const lead = !order.length ? '' : `<span class="grip-ic">${SVG.grip}</span> arraste para ordenar · deslize para ${kid ? 'tirar' : 'apagar'}.${kid && ko.custom ? ` <button type="button" class="link" id="fam">Voltar para a ordem da família</button>` : ''}`;
   const catN = (await api('GET', '/admin/catalog')).tasks.filter(t => !t.have).length;
-  pane.innerHTML = `<section class="box tasks-box"><div class="box-h"><h2 class="d">Tarefas</h2><div class="btns">${catN ? `<button class="btn ghost round rb" id="cat" aria-label="Tarefas prontas (${catN})" title="Tarefas prontas">${im('sparkles')}</button>` : ''}<button class="btn green round rb" id="new" aria-label="Nova tarefa" title="Nova tarefa">${SVG.plus}</button></div></div>
+  pane.innerHTML = `<section class="box tasks-box"><div class="box-h"><h2 class="d">Tarefas</h2><div class="btns">${catN ? `<button class="btn ghost round rb" id="cat" aria-label="Tarefas prontas (${catN})" title="Tarefas prontas">${im('sparkles')}</button>` : ''}${tasks.length > 1 ? `<button class="btn ghost round rb" id="pick" aria-label="Selecionar várias tarefas" title="Selecionar várias">${SVG.check}</button>` : ''}<button class="btn green round rb" id="new" aria-label="Nova tarefa" title="Nova tarefa">${SVG.plus}</button></div></div>
     <div class="kid-pick slim" role="group" aria-label="Ver tarefas de"><button type="button" class="kp" data-kid="all" aria-pressed="${taskKid === 'all'}">${im('people')}Família</button>${kidsOn.map(k => `<button type="button" class="kp" data-kid="${k.id}" aria-pressed="${k.id === taskKid}" style="--c:${esc(k.color)}" title="${esc(k.name)}">${im(k.avatar, '', 'fox')}${esc(k.name.trim().split(/\s+/)[0])}</button>`).join('')}</div>
     ${lead ? `<p class="hint tasks-hint">${lead}</p>` : ''}
     ${order.length ? `<div class="list" id="tl">${rows()}</div>` : zero('clipboard', kid ? `${esc(kid.name)} ainda não tem tarefas ativas.` : 'Crie a primeira tarefa da casa.')}
@@ -1912,6 +1912,7 @@ async function adminTasks(pane, refresh) {
     else await api('PUT', '/admin/tasks/order', { ids });
   }));
   if ($('#tl')) swipeable($('#tl'), (id) => {
+    if (sel) return; // no modo de seleção, deslizar não tira nem apaga
     const t = byId[id]; sfx.tap();
     if (kid) sheet(`Tirar de ${kid.name}?`, `<p class="lead" style="margin-top:6px"><b>${esc(t.title)}</b> deixa de aparecer só para ${esc(kid.name)}. Os outros continuam com ela.</p>`,
       async () => { await api('DELETE', `/admin/kids/${kid.id}/tasks/${id}`); toast(`Tirada de ${kid.name}`); refresh(); }, { saveLabel: 'Tirar', danger: true });
@@ -1968,6 +1969,61 @@ async function adminTasks(pane, refresh) {
       async (f) => { const keys = $$('[name=ck]:checked', f).map(x => x.value); const r = await api('POST', '/admin/catalog', { keys }); toast(r.created === 1 ? '1 tarefa adicionada' : `${r.created} tarefas adicionadas`); refresh(); }, { saveLabel: 'Adicionar' });
   });
   $$('[data-e]').forEach(b => b.onclick = () => { const t = tasks.find(x => x.id == b.dataset.e); wire(sheet('Editar tarefa', form(t), async (f) => { await api('PUT', '/admin/tasks/' + t.id, read(f)); refresh(); })); });
+
+  // Modo de seleção: segure uma tarefa (ou toque no ✓ lá em cima) e marque várias para dar a um filho, tirar, ativar ou desativar de uma vez
+  const box = $('.tasks-box', pane);
+  let sel = null, bar = null;
+  const paintSel = () => {
+    $$('.item[data-id]', box).forEach(el => { el.classList.toggle('picked', !!sel?.has(+el.dataset.id)); el.setAttribute('aria-selected', String(!!sel?.has(+el.dataset.id))); });
+    if (bar) $('b', bar).textContent = sel.size === 1 ? '1 tarefa' : `${sel.size} tarefas`;
+  };
+  const stopSel = () => { sel = null; box.classList.remove('sel-mode'); bar?.remove(); bar = null; paintSel(); };
+  const startSel = (id) => {
+    if (sel) return; sel = new Set(id ? [id] : []); box.classList.add('sel-mode'); navigator.vibrate?.(20); sfx.tap();
+    bar = document.createElement('div'); bar.className = 'sel-bar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Tarefas selecionadas');
+    bar.innerHTML = `<span class="grow"><b></b> <button type="button" class="link" data-all>marcar todas</button></span>
+      <button type="button" class="btn green sm" data-act="add">Dar a…</button><button type="button" class="btn ghost sm" data-act="remove">Tirar de…</button>
+      <button type="button" class="btn ghost sm" data-act="more" aria-label="Mais ações">•••</button><button type="button" class="btn ghost sm icon-only" data-x aria-label="Sair da seleção">${SVG.x}</button>`;
+    document.body.append(bar); paintSel();
+    $('[data-x]', bar).onclick = stopSel;
+    $('[data-all]', bar).onclick = () => { const all = $$('.item[data-id]', box).map(el => +el.dataset.id); sel = new Set(sel.size === all.length ? [] : all); paintSel(); };
+    const run = async (body, msg) => { const r = await api('POST', '/admin/tasks/bulk', { ids: [...sel], ...body }); stopSel(); sfx.done(); toast(msg(r.n)); refresh(); };
+    const pickKid = (act) => {
+      if (!sel.size) return toast('Marque as tarefas primeiro', true);
+      sheet(act === 'add' ? `Dar ${sel.size === 1 ? 'a tarefa' : `as ${sel.size} tarefas`} a quem?` : `Tirar ${sel.size === 1 ? 'a tarefa' : `as ${sel.size} tarefas`} de quem?`,
+        `<div class="checks">${kidsOn.map((k, i) => `<label class="check"><input type="radio" name="k" value="${k.id}" ${i ? '' : 'checked'}>${im(k.avatar, '', 'fox')}${esc(k.name)}</label>`).join('')}</div>
+        <p class="hint">${act === 'add' ? 'Tarefas que já são de todos os filhos continuam iguais.' : 'Os outros filhos continuam com elas.'}</p>`,
+        async (f) => { const k = kidsOn.find(x => x.id == f.k.value); await run({ action: act, kid_id: k.id }, n => `${n === 1 ? '1 tarefa' : n + ' tarefas'} ${act === 'add' ? 'para' : 'tiradas de'} ${k.name}`); },
+        { saveLabel: act === 'add' ? 'Dar' : 'Tirar', danger: act === 'remove' });
+    };
+    $('[data-act=add]', bar).onclick = () => pickKid('add');
+    $('[data-act=remove]', bar).onclick = () => pickKid('remove');
+    $('[data-act=more]', bar).onclick = () => {
+      if (!sel.size) return toast('Marque as tarefas primeiro', true);
+      sheet(`${sel.size === 1 ? '1 tarefa' : sel.size + ' tarefas'}: o que fazer?`, `<div class="checks">
+        <label class="check"><input type="radio" name="m" value="on" checked>Ativar</label>
+        <label class="check"><input type="radio" name="m" value="off">Desativar (somem da lista das crianças, sem perder o histórico)</label></div>`,
+        async (f) => { const m = f.m.value; await run({ action: m }, n => `${n === 1 ? '1 tarefa' : n + ' tarefas'} ${m === 'on' ? 'ativadas' : 'desativadas'}`); }, { saveLabel: 'Aplicar' });
+    };
+  };
+  const pk = $('#pick', pane); if (pk) pk.onclick = () => sel ? stopSel() : startSel();
+  // segurar meio segundo sobre uma tarefa entra na seleção (sem atrapalhar arrastar pela alça nem deslizar)
+  box.addEventListener('pointerdown', (e) => {
+    const item = e.target.closest('.item[data-id]');
+    if (sel || !item || e.target.closest('.grip,button,a,input') || e.button > 0) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    const t = setTimeout(() => { done(); startSel(+item.dataset.id); }, 500);
+    const mv = (ev) => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) done(); };
+    const done = () => { clearTimeout(t); removeEventListener('pointermove', mv); removeEventListener('pointerup', done); removeEventListener('pointercancel', done); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', done); addEventListener('pointercancel', done);
+  });
+  box.addEventListener('contextmenu', (e) => { if (e.target.closest('.item[data-id]')) e.preventDefault(); }); // segurar no celular não abre o menu do navegador
+  box.addEventListener('click', (e) => { // na seleção, tocar marca ou desmarca (inclusive sobre o lápis)
+    if (!sel) return; const item = e.target.closest('.item[data-id]'); if (!item) return;
+    e.preventDefault(); e.stopPropagation(); const id = +item.dataset.id; sel.has(id) ? sel.delete(id) : sel.add(id); sfx.tap(); paintSel();
+  }, true);
+  const leave = new MutationObserver(() => { if (!box.isConnected) { bar?.remove(); leave.disconnect(); } }); // trocou de aba: a barra some junto
+  leave.observe(document.body, { childList: true, subtree: true });
 }
 
 // Editor de itens de roleta (usado pela roleta do dia e pelas de correção): emoji, nome e moedas
