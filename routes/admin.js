@@ -126,11 +126,11 @@ async function saveTask(req, id) {
   const b = req.body, fid = req.fid;
   const v = [b.title.trim(), b.icon || 'star', b.description || null, b.type === 'one_off' ? 'one_off' : 'daily',
     b.weekdays || '0123456', b.type === 'one_off' ? b.date : null, b.time || null, bool(b.repeat_weekly),
-    +b.coins || 0, Math.max(0, Math.min(2, +b.all_kids || 0)), bool(b.active ?? 1), bool(b.type === 'one_off' && !b.repeat_weekly && b.carry), Math.max(0, Math.min(600, Math.round(+b.minutes || 0)))];
+    +b.coins || 0, Math.max(0, Math.min(2, +b.all_kids || 0)), bool(b.active ?? 1), bool(b.type === 'one_off' && !b.repeat_weekly && b.carry), Math.max(0, Math.min(600, Math.round(+b.minutes || 0))), String(b.note_ask || '').trim().slice(0, 80) || null];
   if (id) {
-    await pool.query('UPDATE tasks SET title=?,icon=?,description=?,type=?,weekdays=?,date=?,time=?,repeat_weekly=?,coins=?,all_kids=?,active=?,carry=?,minutes=? WHERE id=? AND family_id=?', [...v, id, fid]);
+    await pool.query('UPDATE tasks SET title=?,icon=?,description=?,type=?,weekdays=?,date=?,time=?,repeat_weekly=?,coins=?,all_kids=?,active=?,carry=?,minutes=?,note_ask=? WHERE id=? AND family_id=?', [...v, id, fid]);
   } else {
-    const [r] = await pool.query('INSERT INTO tasks (title,icon,description,type,weekdays,date,time,repeat_weekly,coins,all_kids,active,carry,minutes,family_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [...v, fid]);
+    const [r] = await pool.query('INSERT INTO tasks (title,icon,description,type,weekdays,date,time,repeat_weekly,coins,all_kids,active,carry,minutes,note_ask,family_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [...v, fid]);
     id = r.insertId;
   }
   await pool.query('DELETE FROM task_kids WHERE task_id=?', [id]);
@@ -224,6 +224,12 @@ router.post('/tasks/bulk', wrap(async (req, res) => {
   } else if (a === 'on' || a === 'off') await pool.query('UPDATE tasks SET active=? WHERE id IN (?) AND family_id=?', [a === 'on' ? 1 : 0, ids, req.fid]);
   else return res.status(400).json({ error: 'Ação desconhecida' });
   res.json({ ok: true, n: ids.length });
+}));
+// últimas anotações das crianças nesta tarefa (ex.: livro e página)
+router.get('/tasks/:id/notes', wrap(async (req, res) => {
+  const [rows] = await pool.query(`SELECT n.note, DATE_FORMAT(n.day,'%Y-%m-%d') day, k.name kid FROM task_notes n JOIN kids k ON k.id=n.kid_id
+    WHERE n.task_id=? AND n.family_id=? ORDER BY n.day DESC, n.updated_at DESC LIMIT 15`, [+req.params.id, req.fid]);
+  res.json(rows);
 }));
 router.post('/tasks', wrap(async (req, res) => {
   const e = taskErr(req.body); if (e) return res.status(400).json({ error: e });
@@ -405,7 +411,8 @@ router.delete('/rewards/:id', wrap(async (req, res) => {
 // ---------- Aprovações ----------
 router.get('/pending', wrap(async (req, res) => {
   const [rows] = await pool.query(
-    `SELECT c.id,c.day,c.created_at,t.title,t.icon,t.coins,k.id kid_id,k.name kid,k.avatar,k.color FROM completions c
+    `SELECT c.id,c.day,c.created_at,t.title,t.icon,t.coins,k.id kid_id,k.name kid,k.avatar,k.color,
+       (SELECT n.note FROM task_notes n WHERE n.kid_id=c.kid_id AND n.task_id=c.task_id AND n.day=c.day) note FROM completions c
      JOIN tasks t ON t.id=c.task_id JOIN kids k ON k.id=c.kid_id
      WHERE c.family_id=? AND c.status='pending' ORDER BY k.sort,k.id,c.day,c.id`, [req.fid]);
   res.json(rows);

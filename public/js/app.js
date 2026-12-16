@@ -1403,7 +1403,7 @@ async function viewKid(id) {
         : doneLike(t.status) ? `<span class="status ok">${im('check')}Feito!</span>${(t.status === 'pending' || d.kid.adult || t.mine) && !(t.timer && !d.kid.adult && !d.kid.has_pin) ? `<button class="link" data-undo="${t.id}">Desfazer</button>` : ''}`
         : `<button class="btn go redo-btn" data-do="${t.id}" aria-label="Refazer: ${esc(t.title)}">${SVG.redo}<span>Refazer</span></button>`;
       return `<article class="mission ${doneLike(t.status) ? 'done' : t.status === 'rejected' ? 'rejected' : ''}" data-m="${t.id}" style="animation-delay:${i * 45}ms">
-        <div class="info"><span class="tile" data-tile="${t.id}">${im(t.icon)}</span><div class="ttl" data-say="${t.id}" role="button" tabindex="0" aria-label="${esc(t.title)}. Toque para ouvir"><span class="tt">${esc(t.title)}</span></div>${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}<div class="chips">${chips}</div></div>
+        <div class="info"><span class="tile" data-tile="${t.id}">${im(t.icon)}</span><div class="ttl" data-say="${t.id}" role="button" tabindex="0" aria-label="${esc(t.title)}. Toque para ouvir"><span class="tt">${esc(t.title)}</span></div>${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}${t.note_ask ? `<button type="button" class="note-line ${t.note ? '' : 'empty'}" data-note="${t.id}" aria-label="Anotação: ${esc(t.note_ask)}">${im('pencil')}<span>${t.note ? `${t.note.day === d.day ? '' : '<i>Última:</i> '}${esc(t.note.note)}` : esc(t.note_ask)}</span></button>` : ''}<div class="chips">${chips}</div></div>
         <div class="act">${act}${t.mine && t.status === 'todo' ? `<button type="button" class="link mine-del" data-delmine="${t.id}">Apagar</button>` : ''}</div></article>`;
     };
     const head = todo.length ? (todo.length === 1 ? 'Falta 1!' : `Faltam ${todo.length}!`) : d.total ? 'Tudo feito!' : 'Dia livre!';
@@ -1442,7 +1442,15 @@ async function viewKid(id) {
     $$('[data-delmine]').forEach(b => b.onclick = guard(async () => {
       sfx.tap(); await api('DELETE', `/kids/${id}/tasks/${b.dataset.delmine}`); toast('Missão apagada'); await load();
     }));
+    // anotação da missão (ex.: livro e página): abre já com a última, para só ajustar
+    const openNote = (t, after) => sheet(t.note_ask, `<div class="field"><textarea name="note" rows="3" maxlength="200" aria-label="${esc(t.note_ask)}">${esc(t.note?.note || '')}</textarea>
+      ${t.note && t.note.day !== d.day ? `<p class="hint">Da última vez (${dayName(t.note.day)}). Mude o que for diferente hoje.</p>` : ''}</div>`,
+      async (f) => { await api('POST', `/kids/${id}/tasks/${t.id}/note`, { note: f.note.value }); if (after) after(); else await load(); }, { saveLabel: after ? 'Concluir' : 'Salvar' });
+    $$('[data-note]').forEach(b => b.onclick = () => { sfx.tap(); openNote(d.tasks.find(x => x.id === +b.dataset.note)); });
+    const noted = new Set();
     $$('[data-do]').forEach(b => b.onclick = guard(async () => {
+      const tn = d.tasks.find(x => x.id === +b.dataset.do);
+      if (tn.note_ask && tn.note?.day !== d.day && !noted.has(tn.id)) { sfx.tap(); return openNote(tn, () => { noted.add(tn.id); b.click(); }); }
       b.disabled = true;
       const r = b.getBoundingClientRect(); sparks(r.left + r.width / 2, r.top + r.height / 2); sfx.done();
       const t = d.tasks.find(x => x.id === +b.dataset.do), last = todo.length === 1;
@@ -1733,7 +1741,7 @@ async function adminPending(pane, refresh) {
   const groups = [];
   for (const r of rows) { let g = groups.find(x => x.id === r.kid_id); if (!g) groups.push(g = { id: r.kid_id, name: r.kid, avatar: r.avatar, color: r.color, rows: [] }); g.rows.push(r); }
   const item = (r) => `<div class="item pend-item"><div class="ic">${im(r.icon)}</div><div class="grow"><div class="t">${esc(r.title)}</div>
-      <div class="s">${dayName(String(r.day).slice(0, 10))}${r.coins > 0 ? ` · ${pl(r.coins, 'moeda', 'moedas')}` : ''}</div></div>
+      <div class="s">${dayName(String(r.day).slice(0, 10))}${r.coins > 0 ? ` · ${pl(r.coins, 'moeda', 'moedas')}` : ''}</div>${r.note ? `<div class="s pend-note">${im('pencil')}${esc(r.note)}</div>` : ''}</div>
       <div class="btns"><button class="btn ghost sm icon-only no-btn" data-no="${r.id}" aria-label="Rejeitar ${esc(r.title)}" title="Rejeitar">${SVG.x}</button><button class="btn green sm icon-only ok-btn" data-ok="${r.id}" aria-label="Aprovar ${esc(r.title)}" title="Aprovar">${SVG.check}</button></div></div>`;
   pane.innerHTML = rows.length ? `${groups.length > 1 ? `<div class="pend-top"><span>${pl(rows.length, 'missão', 'missões')} de ${groups.length} filhos</span><button class="btn green sm" id="all">Aprovar todas</button></div>` : ''}
     ${groups.map(g => `<section class="box pend-kid" style="--c:${esc(g.color || '#2a6cf0')}"><div class="box-h"><div class="pend-who"><span class="kid-av" style="background:${esc(g.color || '#2a6cf0')}33">${im(g.avatar, '', 'fox')}</span><h2 class="d">${esc(g.name)}</h2><span class="cnt">${g.rows.length}</span></div>
@@ -1919,10 +1927,12 @@ async function adminTasks(pane, refresh) {
     else sheet('Apagar a tarefa?', `<p class="lead" style="margin-top:6px"><b>${esc(t.title)}</b> sai da lista de todos os filhos.</p>`,
       async () => { const r = await api('DELETE', `/admin/tasks/${id}`); toast(r.archived ? 'Tarefa desativada (já tinha histórico)' : 'Tarefa apagada'); refresh(); }, { saveLabel: 'Apagar', danger: true });
   });
-  const blank = () => ({ title: '', icon: 'star', description: '', type: 'daily', weekdays: '0123456', date: '', time: '', repeat_weekly: 0, carry: 0, coins: 0, minutes: 0, all_kids: 1, kid_ids: [], reward_ids: [], active: 1 });
+  const blank = () => ({ title: '', icon: 'star', description: '', note_ask: '', type: 'daily', weekdays: '0123456', date: '', time: '', repeat_weekly: 0, carry: 0, coins: 0, minutes: 0, all_kids: 1, kid_ids: [], reward_ids: [], active: 1 });
   const form = (t = blank()) => `
     ${iconName('tt', 'Nome da tarefa', `<input id="tt" name="title" value="${esc(t.title)}" placeholder="Arrumar a cama" required>`, TASK_ICONS, slug(t.icon))}
     <div class="field"><label for="td">Detalhe (opcional)</label><input id="td" name="description" value="${esc(t.description)}" placeholder="Antes do café"></div>
+    <div class="field"><label for="tna">Pedir uma anotação (opcional)</label><input id="tna" name="note_ask" maxlength="80" value="${esc(t.note_ask || '')}" placeholder="Qual livro, capítulo e página?">
+      <p class="hint">A criança responde ao concluir e, da próxima vez, vê o que anotou.</p></div>
     <div class="field"><span class="lab">Quando</span>${seg('type', [['daily', 'Repete'], ['one_off', 'Dia marcado'], ['carry', 'Até fazer']], t.carry ? 'carry' : t.type)}
       <p class="hint" data-show="carry">Fica na lista todo dia até ser feita, como limpar o ventilador. Depois de feita, some.</p></div>
     <div class="field" data-show="daily"><span class="lab">Dias da semana</span><div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" name="wd" value="${i}" ${t.weekdays.includes(i) ? 'checked' : ''}><span title="${DAYN[i]}">${d}</span></label>`).join('')}</div></div>
@@ -1941,7 +1951,7 @@ async function adminTasks(pane, refresh) {
       ${rewards.filter(r => r.active && !(r.kind === 'goal' && r.goal_mode === 'coins')).map(r => { const linked = t.reward_ids.includes(r.id); return `<label class="check"><input type="checkbox" name="rw" value="${r.id}" data-t="${r.total_value}" data-n="${r.task_count}" data-linked="${linked ? 1 : 0}" data-k="${r.kind}" data-u="${esc(r.unit)}" ${linked ? 'checked' : ''}>${im(r.icon, '', 'game')}${esc(r.title)}<span class="muted" data-pv></span></label>`; }).join('') || '<p class="hint">Crie recompensas na aba Recompensas.</p>'}</div></div>
     <label class="check"><input type="checkbox" name="active" ${t.active ? 'checked' : ''}>Tarefa ativa</label>`;
   const read = (f) => ({
-    title: f.title.value, icon: f.icon.value, description: f.description.value, type: f.type.value === 'carry' ? 'one_off' : f.type.value,
+    title: f.title.value, icon: f.icon.value, description: f.description.value, note_ask: f.note_ask.value, type: f.type.value === 'carry' ? 'one_off' : f.type.value,
     weekdays: $$('[name=wd]:checked', f).map(x => x.value).join('') || '0123456', date: f.date.value, time: f.time.value,
     repeat_weekly: f.type.value === 'one_off' && f.repeat_weekly.checked, carry: f.type.value === 'carry', coins: f.coins.value, minutes: f.minutes.value, all_kids: +f.all_kids.value,
     kid_ids: $$('[name=kid]:checked', f).map(x => +x.value), reward_ids: $$('[name=rw]:checked', f).map(x => +x.value), active: f.active.checked,
@@ -1968,7 +1978,11 @@ async function adminTasks(pane, refresh) {
       ${catalogGrid(c.groups, free, new Set())}`,
       async (f) => { const keys = $$('[name=ck]:checked', f).map(x => x.value); const r = await api('POST', '/admin/catalog', { keys }); toast(r.created === 1 ? '1 tarefa adicionada' : `${r.created} tarefas adicionadas`); refresh(); }, { saveLabel: 'Adicionar' });
   });
-  $$('[data-e]').forEach(b => b.onclick = () => { const t = tasks.find(x => x.id == b.dataset.e); wire(sheet('Editar tarefa', form(t), async (f) => { await api('PUT', '/admin/tasks/' + t.id, read(f)); refresh(); })); });
+  $$('[data-e]').forEach(b => b.onclick = () => {
+    const t = tasks.find(x => x.id == b.dataset.e), bg = sheet('Editar tarefa', form(t), async (f) => { await api('PUT', '/admin/tasks/' + t.id, read(f)); refresh(); });
+    wire(bg);
+    if (t.note_ask) api('GET', `/admin/tasks/${t.id}/notes`).then(ns => { if (ns.length) bg.querySelector('#tna').closest('.field').insertAdjacentHTML('beforeend', `<div class="notes-hist"><span class="lab">Últimas anotações</span>${ns.map(n => `<p><b>${esc(n.kid)}</b> · ${dayName(n.day)}: ${esc(n.note)}</p>`).join('')}</div>`); }).catch(() => {});
+  });
 
   // Modo de seleção: segure uma tarefa (ou toque no ✓ lá em cima) e marque várias para dar a um filho, tirar, ativar ou desativar de uma vez
   const box = $('.tasks-box', pane);

@@ -154,6 +154,10 @@ const SCHEMA = [
 `CREATE TABLE IF NOT EXISTS bypasses (
   id INT AUTO_INCREMENT PRIMARY KEY, family_id INT NOT NULL, kid_id INT NOT NULL, started_at DATETIME NOT NULL, secs INT NOT NULL,
   apps VARCHAR(300) NOT NULL DEFAULT '', UNIQUE KEY u (kid_id, started_at), INDEX(family_id, started_at))`,
+// Anotação da criança numa missão (ex.: livro, capítulo e página), uma por dia; a mais recente aparece da próxima vez
+`CREATE TABLE IF NOT EXISTS task_notes (
+  kid_id INT NOT NULL, task_id INT NOT NULL, day DATE NOT NULL, family_id INT NOT NULL, note VARCHAR(200) NOT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (kid_id, task_id, day), INDEX(task_id))`,
 ];
 
 // Colunas acrescentadas depois da primeira versão (MySQL 8 não tem ADD COLUMN IF NOT EXISTS)
@@ -167,7 +171,8 @@ const COLUMNS = [
   ['kids', 'auto_approve', 'TINYINT NOT NULL DEFAULT 0'],
   ['tasks', 'sort', 'INT NULL'],                           // ordem da família (aba Tarefas → Todas)
   ['families', 'setup_pending', 'TINYINT NOT NULL DEFAULT 0'], // comprou pela página de vendas e ainda não criou senha e PIN
-  ['tasks', 'carry', 'TINYINT NOT NULL DEFAULT 0'],        // dia marcado: se não fizer, passa para o dia seguinte
+  ['tasks', 'carry', 'TINYINT NOT NULL DEFAULT 0'],
+  ['tasks', 'note_ask', 'VARCHAR(80) NULL'],               // pergunta da anotação ao concluir (ex.: "Qual livro e página?")        // dia marcado: se não fizer, passa para o dia seguinte
   ['kids', 'adult', 'TINYINT NOT NULL DEFAULT 0'],         // perfil de jogador de um adulto (sem moedas)
   ['password_resets', 'member_id', 'INT NULL'],
   ['wheel_prizes', 'coins', 'INT NOT NULL DEFAULT 0'],          // prêmio da roleta que já cai como moedas na conta
