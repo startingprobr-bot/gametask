@@ -13,8 +13,9 @@ $Pasta = Join-Path $env:LOCALAPPDATA 'GameTask'
 $Estado = Join-Path $Pasta 'estado.json'
 $Tarefa = 'GameTask - tempo no computador'
 $AW = 'http://localhost:5600/api/0'
-$Parado = 600      # 10 min sem mexer: quem chegar depois precisa dizer quem e
-$ParadoPais = 180  # responsavel: 3 min (o ActivityWatch tambem para de contar com 3 min parado)
+# nomes diferentes de $parado: no PowerShell $Parado e $parado sao a mesma variavel
+$OcioFilho = 600   # 10 min sem mexer (nem som tocando): quem chegar depois precisa dizer quem e
+$OcioPais = 180    # responsavel: 3 min
 
 function Ler-Estado { if (Test-Path $Estado) { Get-Content $Estado -Raw -Encoding UTF8 | ConvertFrom-Json } }
 function Gravar-Estado($s) { New-Item -ItemType Directory -Force $Pasta | Out-Null; ConvertTo-Json -InputObject $s -Depth 4 | Set-Content $Estado -Encoding UTF8 }
@@ -309,20 +310,40 @@ public static class GtOcioso {
   [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII l);
   public static double Segundos() { var l = new LII(); l.cbSize = 8; GetLastInputInfo(ref l); return unchecked((uint)Environment.TickCount - l.dwTime) / 1000.0; }
 }
+// volume do que esta tocando agora (0 a 1): filme ou video tocando conta como alguem usando
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class GtEnum { }
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IGtEnum { [PreserveSig] int EnumAudioEndpoints(int f, int m, out IntPtr d); [PreserveSig] int GetDefaultAudioEndpoint(int f, int r, out IGtDev d); }
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IGtDev { [PreserveSig] int Activate(ref Guid id, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+[ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IGtMedidor { [PreserveSig] int GetPeakValue(out float p); }
+public static class GtSom {
+  public static float Pico() {
+    try {
+      IGtDev d; if (((IGtEnum)new GtEnum()).GetDefaultAudioEndpoint(0, 1, out d) != 0 || d == null) return 0;
+      Guid g = typeof(IGtMedidor).GUID; object o; if (d.Activate(ref g, 23, IntPtr.Zero, out o) != 0) return 0;
+      float p; ((IGtMedidor)o).GetPeakValue(out p); return p;
+    } catch { return 0; }
+  }
+}
 '@
 if (-not (Ler-Estado)) { return }
 
 try { [void](Atualizar) } catch { }
 
 $quem = -1; $parado = $true; $antes = [DateTime]::UtcNow; $ultimo = [DateTime]::MinValue
-$ate = [DateTime]::MaxValue; $olhou = [DateTime]::UtcNow; $aviso = ''; $atualizou = [DateTime]::UtcNow
+$ate = [DateTime]::MaxValue; $olhou = [DateTime]::UtcNow; $aviso = ''; $atualizou = [DateTime]::UtcNow; $somEm = [DateTime]::MinValue
 Marcar -1 $antes
 while ($true) {
   $agora = [DateTime]::UtcNow
   $ocio = [GtOcioso]::Segundos()
-  $limite = if ($quem -eq 0) { $ParadoPais } else { $Parado }
+  # shortcut: qualquer som conta (musica esquecida tocando segura quem estava); se virar problema, olhar so o navegador/player
+  if ([GtSom]::Pico() -gt 0.01) { $somEm = $agora }
+  $semUso = [Math]::Min($ocio, ($agora - $somEm).TotalSeconds)
+  $limite = if ($quem -eq 0) { $OcioPais } else { $OcioFilho }
   if (($agora - $antes).TotalSeconds -gt 120 -and -not $parado) { $parado = $true; $quem = -1; Marcar -1 $antes } # voltou da suspensao
-  elseif (-not $parado -and $ocio -ge $limite) { $parado = $true; $quem = -1; Marcar -1 $agora.AddSeconds(-$ocio) }
+  elseif (-not $parado -and $semUso -ge $limite) { $parado = $true; $quem = -1; Marcar -1 $agora.AddSeconds(-$semUso) }
   elseif ($quem -gt 0 -and $agora -ge $ate) { # acabou o tempo liberado do filho: volta a perguntar quem e
     $parado = $true; $quem = -1; Marcar -1 $agora; $aviso = 'Acabou o tempo liberado no computador. Peça mais aos pais no GameTask.'
   }
