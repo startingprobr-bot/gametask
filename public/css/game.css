@@ -1553,3 +1553,9 @@ html:has(.admin) .tasks-box #tl .item{padding:9px 10px 9px 6px;gap:8px}
 .pend-note img, .pend-note svg { width: 14px; height: 14px; }
 .notes-hist { margin-top: 8px; font-size: .85rem; }
 .notes-hist p { margin: 4px 0; }
+
+/* computador: tempo liberado para o filho */
+.pc-free { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; padding: 10px 12px; border-radius: 14px; background: #eef4ff; }
+.pc-free b { display: block; }
+.pc-free small { color: var(--ink-soft); }
+.pc-free .btns { display: flex; gap: 6px; flex-wrap: wrap; }

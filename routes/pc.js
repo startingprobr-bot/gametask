@@ -69,13 +69,17 @@ async function pcAuth(req, res) {
   if (!f || !access(f).active) { res.status(402).json({ error: 'O período de uso terminou.' }); return null; }
   return l;
 }
-const kidsOf = async (fid) => (await pool.query('SELECT id,name,color,(pin_hash IS NOT NULL) has_pin FROM kids WHERE family_id=? AND active=1 AND adult=0 ORDER BY id', [fid]))[0]
-  .map(k => ({ ...k, has_pin: !!k.has_pin }));
+const kidsOf = async (fid) => (await pool.query('SELECT id,name,color,(pin_hash IS NOT NULL) has_pin,GREATEST(0,COALESCE(TIMESTAMPDIFF(SECOND,NOW(),pc_until),0)) pc_left FROM kids WHERE family_id=? AND active=1 AND adult=0 ORDER BY id', [fid]))[0]
+  .map(({ pc_left, ...k }) => ({ ...k, has_pin: !!k.has_pin, left: +pc_left })); // left = segundos de computador liberado
 
-// "Quem vai usar o computador?": os filhos (e se cada um tem PIN)
+// "Quem vai usar o computador?": os filhos (se cada um tem PIN e quanto tempo tem liberado), se a família limita o tempo,
+// e se os pais pediram pelo celular para abrir para alguém (open: id do filho ou 0 = responsável; vale 3 min e uma vez só)
 device.get('/who', wrap(async (req, res) => {
   const l = await pcAuth(req, res); if (!l) return;
-  res.json({ kids: await kidsOf(l.family_id) });
+  const [[f]] = await pool.query('SELECT pc_limit FROM families WHERE id=?', [l.family_id]);
+  const [[o]] = await pool.query('SELECT open_kid FROM pc_links WHERE id=? AND open_kid IS NOT NULL AND open_at > NOW() - INTERVAL 3 MINUTE', [l.id]);
+  if (o) await pool.query('UPDATE pc_links SET open_kid=NULL WHERE id=?', [l.id]);
+  res.json({ kids: await kidsOf(l.family_id), limit: !!f?.pc_limit, open: o ? o.open_kid : null });
 }));
 // Confere quem escolheu: responsável sempre com o PIN dos pais; filho só se os pais deram um PIN a ele. 5 erros por minuto.
 const whoFails = new Map();
@@ -87,8 +91,10 @@ device.post('/who', wrap(async (req, res) => {
   let hashes;
   if (req.body?.parent) hashes = (await pool.query('SELECT pin_hash FROM members WHERE family_id=? AND active=1', [l.family_id]))[0].map(m => m.pin_hash);
   else {
-    const [[k]] = await pool.query('SELECT pin_hash FROM kids WHERE id=? AND family_id=? AND active=1', [+req.body?.kid, l.family_id]);
+    const [[k]] = await pool.query('SELECT pin_hash,GREATEST(0,COALESCE(TIMESTAMPDIFF(SECOND,NOW(),pc_until),0)) pc_left FROM kids WHERE id=? AND family_id=? AND active=1', [+req.body?.kid, l.family_id]);
     if (!k) return res.status(404).json({ error: 'Filho não encontrado' });
+    const [[f]] = await pool.query('SELECT pc_limit FROM families WHERE id=?', [l.family_id]);
+    if (f?.pc_limit && !(+k.pc_left > 0)) return res.status(403).json({ error: 'Sem tempo liberado no computador. Peça aos pais no GameTask.' });
     if (!k.pin_hash) return res.json({ ok: true });
     hashes = [k.pin_hash];
   }
@@ -159,6 +165,33 @@ admin.delete('/:id(\\d+)', wrap(async (req, res) => {
   await pool.query('DELETE FROM pc_events WHERE pc_id=? AND family_id=?', [+req.params.id, req.fid]);
   res.json({ ok: true });
 }));
+// Libera o computador para um filho por N minutos, somando ao que ainda falta (0 = tira o tempo).
+// A janela "Quem vai usar?" que estiver aberta no computador abre sozinha para ele.
+admin.post('/release', wrap(async (req, res) => {
+  const kid = await ownKid(req, +req.body.kid_id);
+  if (!kid) return res.status(404).json({ error: 'Filho não encontrado' });
+  const m = Math.max(0, Math.min(720, Math.round(+req.body.minutes || 0)));
+  if (m) await pool.query('UPDATE kids SET pc_until=DATE_ADD(GREATEST(COALESCE(pc_until,NOW()),NOW()), INTERVAL ? MINUTE) WHERE id=?', [m, kid.id]);
+  else await pool.query('UPDATE kids SET pc_until=NULL WHERE id=?', [kid.id]);
+  if (m) await pool.query('UPDATE pc_links SET open_kid=?, open_at=NOW() WHERE family_id=?', [kid.id, req.fid]);
+  const [[k]] = await pool.query('SELECT GREATEST(0,COALESCE(TIMESTAMPDIFF(SECOND,NOW(),pc_until),0)) pc_left FROM kids WHERE id=?', [kid.id]);
+  res.json({ left: +k.pc_left });
+}));
+// Abre o computador para o responsável pelo celular (a janela "Quem vai usar?" fecha sozinha em até 10 s)
+admin.post('/open', wrap(async (req, res) => {
+  const [r] = await pool.query('UPDATE pc_links SET open_kid=0, open_at=NOW() WHERE family_id=?', [req.fid]);
+  res.json({ ok: true, n: r.affectedRows });
+}));
+// Filhos só usam o computador com tempo liberado (ligado/desligado)
+admin.get('/limit', wrap(async (req, res) => {
+  const [[f]] = await pool.query('SELECT pc_limit FROM families WHERE id=?', [req.fid]);
+  res.json({ on: !!f?.pc_limit });
+}));
+admin.put('/limit', wrap(async (req, res) => {
+  if (!fullOnly(req, res)) return;
+  await pool.query('UPDATE families SET pc_limit=? WHERE id=?', [req.body.on ? 1 : 0, req.fid]);
+  res.json({ ok: true });
+}));
 // Linha do tempo de um dia (ou busca por palavra nos últimos 60 dias)
 admin.get('/day', wrap(async (req, res) => {
   const kid = await ownKid(req, +req.query.kid);
@@ -178,7 +211,8 @@ admin.get('/day', wrap(async (req, res) => {
     x.secs += e.secs; by.set(k, x);
   }
   const [[seen]] = await pool.query('SELECT MIN(TIMESTAMPDIFF(SECOND,last_seen,NOW())) ago FROM pc_links WHERE family_id=?', [req.fid]);
-  res.json({ day: d, q, total, top: [...by.values()].sort((a, b) => b.secs - a.secs).slice(0, 8), events, ago: seen?.ago ?? null });
+  const [[lk]] = await pool.query('SELECT GREATEST(0,COALESCE(TIMESTAMPDIFF(SECOND,NOW(),k.pc_until),0)) pc_left, f.pc_limit FROM kids k JOIN families f ON f.id=k.family_id WHERE k.id=?', [kid.id]);
+  res.json({ day: d, q, total, top: [...by.values()].sort((a, b) => b.secs - a.secs).slice(0, 8), events, ago: seen?.ago ?? null, left: +lk.pc_left, limit: !!lk.pc_limit });
 }));
 // Os pais dizem que um programa é jogo, vídeo ou outro (vale para todos os dias, inclusive os que já passaram)
 admin.put('/kind', wrap(async (req, res) => {

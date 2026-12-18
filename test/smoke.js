@@ -703,6 +703,26 @@ const step = (m) => console.log('✔', m);
     assert.equal(await pcWho({ kid: ber }), 200); // filho sem PIN: só escolher
     await pcPost(pcTok, [{ start: new Date(Date.now() - 5 * 60000).toISOString(), secs: 120, app: 'Roblox.exe', title: 'Roblox', kid: ber }]);
     assert.equal((await ok('GET', '/api/kids')).find(k => k.id === ber).pc.secs, 120);
+    // tempo liberado no computador: com o limite ligado, filho sem tempo não entra; os pais liberam pelo celular e a janela abre para ele
+    const whoGet = async () => (await fetch(BASE + '/api/pc/who', { headers: { authorization: 'Bearer ' + pcTok } })).json();
+    await ok('PUT', '/api/admin/pc/limit', { on: true });
+    assert.equal((await whoGet()).limit, true);
+    assert.equal(await pcWho({ kid: ber }), 403);
+    const rel = await ok('POST', '/api/admin/pc/release', { kid_id: ber, minutes: 60 });
+    assert.ok(rel.left > 3500 && rel.left <= 3600);
+    const w1 = await whoGet();
+    assert.equal(w1.open, ber); assert.ok(w1.kids.find(k => k.id === ber).left > 3500);
+    assert.equal((await whoGet()).open, null); // o pedido de abrir vale uma vez só
+    assert.equal(await pcWho({ kid: ber }), 200);
+    assert.ok((await ok('POST', '/api/admin/pc/release', { kid_id: ber, minutes: 30 })).left > 5300); // soma ao que falta
+    assert.ok((await ok('GET', `/api/admin/pc/day?kid=${ber}`)).left > 5300);
+    await ok('POST', '/api/admin/pc/release', { kid_id: ber, minutes: 0 });
+    assert.equal(await pcWho({ kid: ber }), 403);
+    await ok('POST', '/api/admin/pc/open', {});
+    assert.equal((await whoGet()).open, 0); // abrir para o responsável pelo celular
+    await ok('PUT', '/api/admin/pc/limit', { on: false });
+    assert.equal(await pcWho({ kid: ber }), 200);
+    step('computador: liberar tempo para o filho e abrir pelo celular');
     // bloqueio de apps desligado no aparelho ("Parar"): o app conta o que foi usado e os pais veem; o mesmo aviso não duplica
     const byp = { start: Date.now() - 60000, secs: 95, apps: [{ name: 'Roblox', secs: 95 }] };
     await ok('POST', `/api/kids/${ber}/bypass`, byp); await ok('POST', `/api/kids/${ber}/bypass`, byp);

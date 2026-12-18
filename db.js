@@ -172,7 +172,11 @@ const COLUMNS = [
   ['tasks', 'sort', 'INT NULL'],                           // ordem da família (aba Tarefas → Todas)
   ['families', 'setup_pending', 'TINYINT NOT NULL DEFAULT 0'], // comprou pela página de vendas e ainda não criou senha e PIN
   ['tasks', 'carry', 'TINYINT NOT NULL DEFAULT 0'],
-  ['tasks', 'note_ask', 'VARCHAR(80) NULL'],               // pergunta da anotação ao concluir (ex.: "Qual livro e página?")        // dia marcado: se não fizer, passa para o dia seguinte
+  ['tasks', 'note_ask', 'VARCHAR(80) NULL'],
+  ['kids', 'pc_until', 'DATETIME NULL'],                  // computador liberado para o filho até esta hora
+  ['families', 'pc_limit', 'TINYINT NOT NULL DEFAULT 0'], // filhos só usam o computador com tempo liberado
+  ['pc_links', 'open_kid', 'INT NULL'],                   // pedido do celular para abrir a janela "Quem vai usar?" (0 = responsável)
+  ['pc_links', 'open_at', 'DATETIME NULL'],               // pergunta da anotação ao concluir (ex.: "Qual livro e página?")        // dia marcado: se não fizer, passa para o dia seguinte
   ['kids', 'adult', 'TINYINT NOT NULL DEFAULT 0'],         // perfil de jogador de um adulto (sem moedas)
   ['password_resets', 'member_id', 'INT NULL'],
   ['wheel_prizes', 'coins', 'INT NOT NULL DEFAULT 0'],          // prêmio da roleta que já cai como moedas na conta

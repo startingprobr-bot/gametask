@@ -2348,6 +2348,9 @@ function pcDay(kid) {
       <div class="pc-head"><h2 class="d">${im('laptop')}${esc(kid.name)} no computador</h2><button type="button" class="btn ghost round" data-x aria-label="Fechar">${SVG.x}</button></div>
       ${q ? `<div class="pc-nav"><b>Busca: “${esc(q)}”</b><button type="button" class="btn ghost sm" data-clear>Voltar ao dia</button></div>`
         : `<div class="pc-nav"><button type="button" class="btn ghost round" data-prev aria-label="Dia anterior">‹</button><b>${dayName(d)}</b><button type="button" class="btn ghost round" data-next aria-label="Dia seguinte" ${d >= ymd(new Date()) ? 'disabled' : ''}>›</button></div>`}
+      ${q ? '' : `<div class="pc-free"><div class="grow"><b>${r.left ? `Liberado até ${hhmm(Date.now() + r.left * 1000)}` : r.limit ? 'Sem tempo liberado' : 'Computador sem limite'}</b>
+        <small>${r.left ? `faltam ${hm(r.left)}` : r.limit ? 'Libere para ele poder usar' : 'Ligue o limite em Ajustes → Computadores'}</small></div>
+        <div class="btns">${[30, 60, 120].map(m => `<button type="button" class="btn ${r.limit ? 'green' : 'ghost'} sm" data-rel="${m}">+${m < 60 ? m + ' min' : m / 60 + 'h'}</button>`).join('')}${r.left ? '<button type="button" class="btn ghost sm" data-rel="0">Tirar</button>' : ''}</div></div>`}
       <form class="pc-search" data-s><input type="search" name="q" value="${esc(q)}" placeholder="Buscar nos últimos 60 dias (canal, vídeo, jogo)" aria-label="Buscar"></form>
       ${q ? '' : `<div class="pc-total"><b class="num">${hm(sum)}</b><span>${Object.keys(PCK).filter(k => r.total[k]).map(k => `${im(PCK[k][0])}${PCK[k][1]} ${hm(r.total[k])}`).join(' · ') || 'Nada usado neste dia'}</span></div>
         ${r.top.length ? `<div class="pc-top">${r.top.map(t => `<div class="pc-app">${im(PCK[t.kind][0])}<b>${esc(t.label)}</b><span class="num">${hm(t.secs)}</span>
@@ -2363,6 +2366,10 @@ function pcDay(kid) {
     $('[data-clear]', bg) && ($('[data-clear]', bg).onclick = go(() => { q = ''; }));
     $('[data-s]', bg).onsubmit = (e) => { e.preventDefault(); go(() => { q = e.target.q.value.trim(); })(); };
     $$('[data-kind]', bg).forEach(s => s.onchange = guard(async () => { await api('PUT', '/admin/pc/kind', { app: s.dataset.kind, kind: s.value }); toast('Pronto: vale para todos os dias'); await paint(); }));
+    $$('[data-rel]', bg).forEach(b => b.onclick = guard(async () => {
+      sfx.tap(); const m = +b.dataset.rel, x = await api('POST', '/admin/pc/release', { kid_id: kid.id, minutes: m });
+      toast(m ? `Computador liberado para ${kid.name} por ${hm(x.left)}` : `Tempo do computador de ${kid.name} tirado`); await paint();
+    }));
   };
   document.body.append(bg);
   paint().catch(e => { bg.remove(); toast(plainErr(e), true); });
@@ -2374,6 +2381,15 @@ async function pcSettings(box, refresh) {
   $('[data-pcs]', box).innerHTML = list.map(p => `<div class="item"><div class="ic">${im('laptop')}</div><div class="grow"><div class="t">${esc(p.label)}</div>
     <div class="s">${seenText(p.ago)}</div></div>
     ${full() ? `<div class="btns"><button class="btn ghost sm" data-pcdel="${p.id}">Desligar</button></div>` : ''}</div>`).join('') || '';
+  if (list.length) {
+    const lim = await api('GET', '/admin/pc/limit');
+    $('[data-pcs]', box).insertAdjacentHTML('beforeend', `<label class="check"><input type="checkbox" data-pclimit ${lim.on ? 'checked' : ''} ${full() ? '' : 'disabled'}>Os filhos só usam o computador com tempo liberado</label>
+      <p class="hint">Libere em Filhos → botão do computador (+30 min, +1h, +2h). Quando o tempo acaba, a janela "Quem vai usar?" volta. Desligado: só mostra o tempo, sem limite.</p>
+      <button type="button" class="btn ghost sm" data-pcopen>${im('laptop')}Abrir o computador para mim</button>
+      <p class="hint">Se o computador estiver na janela "Quem vai usar?", ela abre como Responsável em até 10 segundos.</p>`);
+    const cb = $('[data-pclimit]', box); if (cb) cb.onchange = guard(async () => { await api('PUT', '/admin/pc/limit', { on: cb.checked }); toast(cb.checked ? 'Agora os filhos precisam de tempo liberado' : 'Computador sem limite'); });
+    $('[data-pcopen]', box).onclick = guard(async () => { sfx.tap(); await api('POST', '/admin/pc/open', {}); toast('Pedido enviado. O computador abre em até 10 segundos'); });
+  }
   $$('[data-pcdel]', box).forEach(b => b.onclick = () => sheet('Desligar este computador?', '<p class="lead">O GameTask para de receber o tempo dele e apaga tudo o que ele já mandou.</p>', async () => {
     await api('DELETE', '/admin/pc/' + b.dataset.pcdel);
     if (store.get('gt-pc') === b.dataset.pcdel) store.set('gt-pc', '');

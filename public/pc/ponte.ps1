@@ -18,7 +18,7 @@ $ParadoPais = 180  # responsavel: 3 min (o ActivityWatch tambem para de contar c
 
 function Ler-Estado { if (Test-Path $Estado) { Get-Content $Estado -Raw -Encoding UTF8 | ConvertFrom-Json } }
 function Gravar-Estado($s) { New-Item -ItemType Directory -Force $Pasta | Out-Null; ConvertTo-Json -InputObject $s -Depth 4 | Set-Content $Estado -Encoding UTF8 }
-function Em-Utc($x) { [DateTimeOffset]::Parse([string]$x).UtcDateTime }
+function Em-Utc($x) { if ($x -is [DateTime]) { return $x.ToUniversalTime() }; [DateTimeOffset]::Parse([string]$x, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime } # PowerShell 7 ja entrega data
 
 # Quem esta usando, a partir de que hora: kid > 0 = filho, 0 = responsavel, -1 = ninguem disse (nao envia)
 function Marcar([int]$kid, [DateTime]$quando) {
@@ -91,6 +91,58 @@ function Enviar {
   return $envio.Count
 }
 
+# Pergunta ao GameTask os filhos, o tempo liberado de cada um, se a familia limita o tempo e se os pais abriram o computador
+# pelo celular. Guarda no estado (com a hora em que o tempo acaba) para funcionar sem internet. Devolve a resposta ou $null.
+function Buscar-Quem([int]$espera = 10) {
+  $s = Ler-Estado
+  try { $r = Invoke-RestMethod "$($s.base)/api/pc/who" -Headers @{ Authorization = "Bearer $($s.chave)" } -TimeoutSec $espera } catch { return $null }
+  $agora = [DateTime]::UtcNow
+  $filhos = @(@($r.kids) | Where-Object { $_ } | ForEach-Object { $_ | Add-Member -Force -NotePropertyName ate -NotePropertyValue ($agora.AddSeconds([double]$_.left).ToString('o')) -PassThru })
+  $s = Ler-Estado
+  $s | Add-Member -Force -NotePropertyName filhos -NotePropertyValue $filhos
+  $s | Add-Member -Force -NotePropertyName limite -NotePropertyValue ([bool]$r.limit)
+  Gravar-Estado $s
+  return $r
+}
+# Ate quando (UTC) o filho pode usar o computador; sem limite na familia = sempre
+function Tempo-Ate([int]$kid) {
+  $s = Ler-Estado
+  if (-not $s.limite) { return [DateTime]::MaxValue }
+  $k = @(@($s.filhos) | Where-Object { $_ -and [int]$_.id -eq $kid }) | Select-Object -First 1
+  if (-not $k -or -not $k.ate) { return [DateTime]::MinValue }
+  return Em-Utc $k.ate
+}
+
+# PIN dos pais sem internet: guarda so um resumo (PBKDF2 com sal) dos PINs que ja deram certo com internet, nunca o PIN
+function Resumo-Pin([string]$pin, [string]$sal) {
+  $k = New-Object Security.Cryptography.Rfc2898DeriveBytes($pin, [Convert]::FromBase64String($sal), 100000)
+  [Convert]::ToBase64String($k.GetBytes(32))
+}
+function PinPais-Confere([string]$pin) {
+  foreach ($x in @(@((Ler-Estado).pais) | Where-Object { $_ })) { if ((Resumo-Pin $pin $x.sal) -eq $x.h) { return $true } }
+  return $false
+}
+function Guardar-PinPais([string]$pin) {
+  if (PinPais-Confere $pin) { return }
+  $b = New-Object byte[] 16; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $sal = [Convert]::ToBase64String($b)
+  $s = Ler-Estado
+  $lista = @(@(@($s.pais) | Where-Object { $_ } | Select-Object -Last 2) + @([pscustomobject]@{ sal = $sal; h = (Resumo-Pin $pin $sal) }))
+  $s | Add-Member -Force -NotePropertyName pais -NotePropertyValue $lista; Gravar-Estado $s
+}
+# espera sem travar a janela
+function Esperar([int]$seg) { $fim = (Get-Date).AddSeconds($seg); while ((Get-Date) -lt $fim) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 } }
+
+# Atualiza sozinho: baixa a versao do GameTask e, se mudou, troca o arquivo (vale na proxima vez que a ponte abrir)
+function Atualizar {
+  $s = Ler-Estado
+  try { $w = New-Object Net.WebClient; $w.Encoding = [Text.Encoding]::UTF8; $novo = $w.DownloadString("$($s.base)/pc/ponte.ps1").TrimStart([char]0xFEFF) } catch { return $false }
+  if ($novo -notmatch 'GameTask - ponte com o ActivityWatch') { return $false }
+  $velho = (Get-Content $PSCommandPath -Raw -Encoding UTF8).TrimStart([char]0xFEFF)
+  if ($novo.Replace("`r`n", "`n") -eq $velho.Replace("`r`n", "`n")) { return $false }
+  Set-Content $PSCommandPath -Value $novo -Encoding UTF8 -NoNewline
+  return $true
+}
+
 # Confere no GameTask o PIN escolhido. Devolve '' (certo), a mensagem de erro, ou $null (sem internet)
 function Conferir($s, $pedido) {
   $corpo = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $pedido -Compress))
@@ -105,13 +157,12 @@ function Conferir($s, $pedido) {
 }
 
 # A janela "Quem vai usar o computador?": cobre a tela ate alguem responder. Devolve o kid (0 = responsavel)
-function Perguntar {
+function Perguntar([string]$aviso) {
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  [void](Buscar-Quem 10) # sem internet: fica a lista (e o tempo) da ultima vez
   $s = Ler-Estado
-  try {
-    $filhos = @((Invoke-RestMethod "$($s.base)/api/pc/who" -Headers @{ Authorization = "Bearer $($s.chave)" } -TimeoutSec 10).kids)
-    $s | Add-Member -Force -NotePropertyName filhos -NotePropertyValue $filhos; Gravar-Estado $s
-  } catch { $filhos = @(@($s.filhos) | Where-Object { $_ }) } # sem internet: a lista da ultima vez
+  $filhos = @(@($s.filhos) | Where-Object { $_ })
+  $amarelo = [Drawing.Color]::FromArgb(255, 209, 102)
 
   $navy = [Drawing.Color]::FromArgb(27, 31, 59)
   $fonte = { param($tam, $negrito) New-Object Drawing.Font('Segoe UI', $tam, $(if ($negrito) { [Drawing.FontStyle]::Bold } else { [Drawing.FontStyle]::Regular })) }
@@ -143,7 +194,8 @@ function Perguntar {
   $voltar = & $mk Button 'Voltar' 14 $false 205 140 135 50; $voltar.FlatStyle = 'Flat'
 
   # Enter só vale na tela do PIN; na lista, só o clique escolhe (uma tecla apertada sem querer não escolhe ninguém)
-  $mostrarLista = { $f.AcceptButton = $null; $script:alvo = $null; $pinBox.Visible = $false; $lista.Visible = $true; $sub.Text = 'O tempo de cada um aparece no GameTask.' }
+  if ($aviso) { $sub.Text = $aviso; $sub.ForeColor = $amarelo }
+  $mostrarLista = { $f.AcceptButton = $null; $script:alvo = $null; $pinBox.Visible = $false; $lista.Visible = $true; $sub.Text = 'O tempo de cada um aparece no GameTask.'; $sub.ForeColor = [Drawing.Color]::Silver }
   $voltar.Add_Click($mostrarLista)
   $f.KeyPreview = $true
   $f.Add_KeyDown({ if ($_.KeyCode -eq 'Escape' -and $pinBox.Visible) { & $mostrarLista } })
@@ -153,19 +205,28 @@ function Perguntar {
     $pedido = if ($a.kid -eq 0) { @{ parent = $true; pin = $pin.Text } } else { @{ kid = $a.kid; pin = $pin.Text } }
     $erro.Text = 'Conferindo...'; $f.Refresh()
     $r = Conferir $s $pedido
-    # shortcut: sem internet o PIN do filho nao e conferido (so o dos pais); se virar problema, guardar o hash no computador
+    # responsavel sem resposta: o Wi-Fi pode estar voltando (o computador acabou de acordar); tenta por uns 20 s
+    $n = 0
+    while ($null -eq $r -and $a.kid -eq 0 -and $n -lt 5) { $n++; $erro.Text = 'Conectando à internet...'; $f.Refresh(); Esperar 4; $r = Conferir $s $pedido }
+    if ($r -eq '' -and $a.kid -eq 0) { Guardar-PinPais $pin.Text }
+    if ($null -eq $r -and $a.kid -eq 0 -and (PinPais-Confere $pin.Text)) { $r = '' } # sem internet: PIN que ja deu certo antes
+    # shortcut: sem internet o PIN do filho nao e conferido (so o dos pais); se virar problema, guardar o resumo como o dos pais
     if ($r -eq '' -or ($null -eq $r -and $a.kid -gt 0)) { $script:resposta = $a.kid; $f.Close(); return }
-    $erro.Text = $(if ($null -eq $r) { 'Sem internet: o responsável precisa de internet para entrar.' } else { $r })
+    $erro.Text = $(if ($null -eq $r) { 'Sem internet. Confira o Wi-Fi e tente de novo.' } else { $r })
     $pin.Text = ''; $pin.Focus()
   })
   $escolher = { param($kid, $nome, $comPin)
+    if ($kid -gt 0 -and (Tempo-Ate $kid) -le [DateTime]::UtcNow) {
+      [void](Buscar-Quem 5) # os pais podem ter acabado de liberar
+      if ((Tempo-Ate $kid) -le [DateTime]::UtcNow) { $sub.Text = "Sem tempo liberado para $nome no computador. Peça aos pais no GameTask."; $sub.ForeColor = $amarelo; return }
+    }
     if (-not $comPin) { $script:resposta = $kid; $f.Close(); return }
     $script:alvo = @{ kid = $kid }
     $pinTit.Text = $(if ($kid -eq 0) { 'PIN dos pais' } else { "PIN de $nome" })
     $erro.Text = ''; $pin.Text = ''; $lista.Visible = $false; $pinBox.Visible = $true; $sub.Text = $nome; $f.AcceptButton = $entrar; $pin.Focus()
   }
-  $botao = { param($nome, $cor, $kid, $comPin)
-    $b = New-Object Windows.Forms.Button; $b.Text = $nome; $b.Font = & $fonte 18 $true; $b.Size = New-Object Drawing.Size(240, 96)
+  $botao = { param($nome, $cor, $kid, $comPin, $linha2)
+    $b = New-Object Windows.Forms.Button; $b.Text = $(if ($linha2) { "$nome`n$linha2" } else { $nome }); $b.Font = & $fonte $(if ($linha2) { 15 } else { 18 }) $true; $b.Size = New-Object Drawing.Size(240, 96)
     $b.Margin = New-Object Windows.Forms.Padding(5); $b.FlatStyle = 'Flat'; $b.BackColor = $cor; $b.ForeColor = $navy; $b.Cursor = 'Hand'; $b.TabStop = $false
     $b.Tag = @{ kid = $kid; nome = $nome; pin = $comPin }
     $b.Add_Click({ $t = $this.Tag; & $escolher $t.kid $t.nome $t.pin })
@@ -173,16 +234,23 @@ function Perguntar {
   }
   foreach ($k in $filhos) {
     $cor = [Drawing.Color]::FromArgb(255, 209, 102); try { $cor = [Drawing.ColorTranslator]::FromHtml([string]$k.color) } catch {}
-    & $botao ([string]$k.name) $cor ([int]$k.id) ([bool]$k.has_pin)
+    $l2 = $null
+    if ($s.limite) { $ate = Tempo-Ate ([int]$k.id); $l2 = $(if ($ate -gt [DateTime]::UtcNow) { 'liberado até ' + $ate.ToLocalTime().ToString('HH:mm') } else { 'sem tempo' }) }
+    & $botao ([string]$k.name) $cor ([int]$k.id) ([bool]$k.has_pin) $l2
   }
   & $botao 'Responsável' ([Drawing.Color]::FromArgb(200, 205, 230)) 0 $true
+
+  # os pais podem abrir pelo celular (GameTask: liberar tempo ou "Abrir o computador para mim"): confere a cada 10 s
+  $olhar = New-Object Windows.Forms.Timer; $olhar.Interval = 10000
+  $olhar.Add_Tick({ $r = Buscar-Quem 4; if ($r -and $null -ne $r.open) { $script:resposta = [int]$r.open; $f.Close() } })
+  $olhar.Start()
 
   # fica por cima: se minimizarem ou outra janela passar na frente, volta
   $relogio = New-Object Windows.Forms.Timer; $relogio.Interval = 1500
   $relogio.Add_Tick({ $f.TopMost = $true; if ($f.WindowState -ne 'Maximized') { $f.WindowState = 'Maximized' }; if (-not $f.ContainsFocus) { $f.Activate() } })
   $relogio.Start()
   [void]$f.ShowDialog()
-  $relogio.Stop(); $f.Dispose()
+  $relogio.Stop(); $olhar.Stop(); $f.Dispose()
   if ($null -eq $script:resposta) { return -1 }
   return [int]$script:resposta
 }
@@ -244,7 +312,10 @@ public static class GtOcioso {
 '@
 if (-not (Ler-Estado)) { return }
 
+try { [void](Atualizar) } catch { }
+
 $quem = -1; $parado = $true; $antes = [DateTime]::UtcNow; $ultimo = [DateTime]::MinValue
+$ate = [DateTime]::MaxValue; $olhou = [DateTime]::UtcNow; $aviso = ''; $atualizou = [DateTime]::UtcNow
 Marcar -1 $antes
 while ($true) {
   $agora = [DateTime]::UtcNow
@@ -252,14 +323,31 @@ while ($true) {
   $limite = if ($quem -eq 0) { $ParadoPais } else { $Parado }
   if (($agora - $antes).TotalSeconds -gt 120 -and -not $parado) { $parado = $true; $quem = -1; Marcar -1 $antes } # voltou da suspensao
   elseif (-not $parado -and $ocio -ge $limite) { $parado = $true; $quem = -1; Marcar -1 $agora.AddSeconds(-$ocio) }
+  elseif ($quem -gt 0 -and $agora -ge $ate) { # acabou o tempo liberado do filho: volta a perguntar quem e
+    $parado = $true; $quem = -1; Marcar -1 $agora; $aviso = 'Acabou o tempo liberado no computador. Peça mais aos pais no GameTask.'
+  }
   if ($parado -and $ocio -lt 10) {
     $parado = $false
-    try { $quem = Perguntar } catch { $quem = -1 }
+    try { $quem = Perguntar $aviso } catch { $quem = -1 }
+    $aviso = ''
+    $ate = if ($quem -gt 0) { Tempo-Ate $quem } else { [DateTime]::MaxValue }
     Marcar $quem ([DateTime]::UtcNow)
+    $olhou = [DateTime]::UtcNow
+  }
+  # filho usando: a cada minuto confere se os pais deram mais tempo (ou tiraram) pelo celular
+  if ($quem -gt 0 -and ([DateTime]::UtcNow - $olhou).TotalSeconds -ge 60) {
+    $olhou = [DateTime]::UtcNow
+    if (Buscar-Quem 5) { $ate = Tempo-Ate $quem }
   }
   if (([DateTime]::UtcNow - $ultimo).TotalMinutes -ge 5) {
     $ultimo = [DateTime]::UtcNow
     try { Invoke-RestMethod "$AW/info" -TimeoutSec 5 | Out-Null; Enviar | Out-Null } catch { }
+  }
+  # versao nova do GameTask: com ninguem usando, fecha; a tarefa agendada abre a nova em ate 5 min
+  if (([DateTime]::UtcNow - $atualizou).TotalHours -ge 6) {
+    $atualizou = [DateTime]::UtcNow
+    $nova = $false; try { $nova = Atualizar } catch { }
+    if ($nova -and $parado) { return }
   }
   $antes = [DateTime]::UtcNow
   Start-Sleep -Seconds 5
