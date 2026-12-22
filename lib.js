@@ -22,6 +22,7 @@ async function dayTasks(fid, kidId, day) {
 }
 
 // Valor de cada recompensa por tarefa em `day`: tempo = total ÷ nº de tarefas vinculadas QUE CAEM NESSE DIA
+// (ou, com "tempo proporcional às moedas" ligado, total × moedas da tarefa ÷ moedas de todas as tarefas do dia)
 // (a tarefa de sábado não tira tempo da semana); meta por tarefas = +1.
 // Retorna { taskId: [{reward, value}] }
 async function shares(fid, kidId, day = today()) {
@@ -33,11 +34,13 @@ async function shares(fid, kidId, day = today()) {
     `SELECT tr.task_id, r.* FROM task_rewards tr JOIN rewards r ON r.id=tr.reward_id
      WHERE r.family_id=? AND r.active=1 AND (r.kid_id IS NULL OR r.kid_id=?) AND tr.task_id IN (?)`, [fid, kidId, ids]);
   const onDay = new Set(tasks.filter(t => taskOnDay(t, day)).map(t => t.id));
-  const count = {};
-  links.forEach(l => { if (onDay.has(l.task_id)) count[l.id] = (count[l.id] || 0) + 1; });
+  const [[fam]] = await pool.query('SELECT time_by_coins FROM families WHERE id=?', [fid]);
+  const coinOf = Object.fromEntries(tasks.map(t => [t.id, Math.max(0, +t.coins || 0)]));
+  const count = {}, coins = {};
+  links.forEach(l => { if (onDay.has(l.task_id)) { count[l.id] = (count[l.id] || 0) + 1; coins[l.id] = (coins[l.id] || 0) + coinOf[l.task_id]; } });
   for (const l of links) {
     let value = 0;
-    if (l.kind === 'time') value = r2(l.total_value / (count[l.id] || 1));
+    if (l.kind === 'time') value = fam?.time_by_coins && coins[l.id] > 0 ? r2(l.total_value * coinOf[l.task_id] / coins[l.id]) : r2(l.total_value / (count[l.id] || 1));
     else if (l.goal_mode === 'tasks') value = 1;
     else continue; // meta em moedas não depende de tarefa
     (out[l.task_id] ||= []).push({ reward_id: l.id, title: l.title, icon: l.icon, kind: l.kind, unit: l.unit, value });

@@ -63,7 +63,7 @@ const device = express.Router();
 // a chave do computador (Authorization: Bearer) -> o vínculo; responde 401/402 e devolve null se não vale
 async function pcAuth(req, res) {
   const tok = /^Bearer\s+(\S+)$/i.exec(req.get('authorization') || '')?.[1];
-  const [[l]] = tok ? await pool.query('SELECT id,family_id,kid_id FROM pc_links WHERE token_hash=?', [sha(tok)]) : [[]];
+  const [[l]] = tok ? await pool.query('SELECT id,family_id,kid_id,ask FROM pc_links WHERE token_hash=?', [sha(tok)]) : [[]];
   if (!l) { res.status(401).json({ error: 'Este computador não está mais ligado ao GameTask. Ligue de novo pelo painel dos pais.' }); return null; }
   const [[f]] = await pool.query('SELECT id,email,plan,paid_until,trial_ends FROM families WHERE id=?', [l.family_id]);
   if (!f || !access(f).active) { res.status(402).json({ error: 'O período de uso terminou.' }); return null; }
@@ -79,7 +79,8 @@ device.get('/who', wrap(async (req, res) => {
   const [[f]] = await pool.query('SELECT pc_limit FROM families WHERE id=?', [l.family_id]);
   const [[o]] = await pool.query('SELECT open_kid FROM pc_links WHERE id=? AND open_kid IS NOT NULL AND open_at > NOW() - INTERVAL 3 MINUTE', [l.id]);
   if (o) await pool.query('UPDATE pc_links SET open_kid=NULL WHERE id=?', [l.id]);
-  res.json({ kids: await kidsOf(l.family_id), limit: !!f?.pc_limit, open: o ? o.open_kid : null });
+  // ask: se a janela pergunta quem vai usar (kid = não pergunta, o tempo vai para o filho do computador; off = não pergunta nem conta)
+  res.json({ kids: await kidsOf(l.family_id), limit: !!f?.pc_limit, open: o ? o.open_kid : null, ask: l.ask || 'ask', owner: l.kid_id });
 }));
 // Confere quem escolheu: responsável sempre com o PIN dos pais; filho só se os pais deram um PIN a ele. 5 erros por minuto.
 const whoFails = new Map();
@@ -128,7 +129,7 @@ const fullOnly = (req, res) => { if (req.actor?.full_access) return true; res.st
 const ownKid = async (req, id) => (await pool.query('SELECT id,name FROM kids WHERE id=? AND family_id=? AND active=1', [id, req.fid]))[0][0];
 
 admin.get('/', wrap(async (req, res) => {
-  const [rows] = await pool.query(`SELECT l.id,l.kid_id,l.label,l.created_at,TIMESTAMPDIFF(SECOND,l.last_seen,NOW()) ago,k.name kid FROM pc_links l LEFT JOIN kids k ON k.id=l.kid_id
+  const [rows] = await pool.query(`SELECT l.id,l.kid_id,l.label,l.ask,l.created_at,TIMESTAMPDIFF(SECOND,l.last_seen,NOW()) ago,k.name kid FROM pc_links l LEFT JOIN kids k ON k.id=l.kid_id
     WHERE l.family_id=? ORDER BY l.id`, [req.fid]);
   res.json(rows);
 }));
@@ -153,7 +154,9 @@ admin.put('/:id(\\d+)', wrap(async (req, res) => {
   const kid = req.body.kid_id ? await ownKid(req, +req.body.kid_id) : null;
   if (req.body.kid_id && !kid) return res.status(400).json({ error: 'Filho não encontrado' });
   const label = typeof req.body.label === 'string' && req.body.label.trim() ? req.body.label.trim().slice(0, 60) : null;
-  const [r] = await pool.query('UPDATE pc_links SET kid_id=COALESCE(?,kid_id), label=COALESCE(?,label) WHERE id=? AND family_id=?', [kid?.id || null, label, +req.params.id, req.fid]);
+  const ask = req.body.ask === undefined ? null : ['ask', 'kid', 'off'].includes(req.body.ask) ? req.body.ask : '';
+  if (ask === '') return res.status(400).json({ error: 'Opção inválida' });
+  const [r] = await pool.query('UPDATE pc_links SET kid_id=COALESCE(?,kid_id), label=COALESCE(?,label), ask=COALESCE(?,ask) WHERE id=? AND family_id=?', [kid?.id || null, label, ask, +req.params.id, req.fid]);
   if (!r.affectedRows) return res.status(404).json({ error: 'Computador não encontrado' });
   res.json({ ok: true });
 }));

@@ -194,6 +194,8 @@ const COLUMNS = [
   ['families', 'end_sound', 'MEDIUMBLOB NULL'],          // som escolhido pela família para o fim do tempo de tela
   ['families', 'end_sound_name', 'VARCHAR(100) NULL'],
   ['families', 'end_sound_type', 'VARCHAR(40) NULL'],
+  ['families', 'time_by_coins', 'TINYINT NOT NULL DEFAULT 0'], // tempo das recompensas repartido pelas moedas de cada tarefa (0 = partes iguais)
+  ['pc_links', 'ask', "VARCHAR(4) NOT NULL DEFAULT 'ask'"],    // ask = pergunta quem vai usar | kid = sempre o filho do computador | off = não pergunta e não conta
   ['families', 'time_needs_ok', 'TINYINT NOT NULL DEFAULT 1'], // minutos de tela só valem depois que os pais aprovam a missão
   ['families', 'block_map', 'VARCHAR(2000) NULL'],      // qual prêmio de tempo libera qual grupo de apps ({"3":"game","5":"video"})
   ['families', 'pc_kinds', 'VARCHAR(4000) NULL'],       // programas do computador que os pais classificaram ({"roblox.exe":"game"})

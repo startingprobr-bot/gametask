@@ -102,9 +102,13 @@ function Buscar-Quem([int]$espera = 10) {
   $s = Ler-Estado
   $s | Add-Member -Force -NotePropertyName filhos -NotePropertyValue $filhos
   $s | Add-Member -Force -NotePropertyName limite -NotePropertyValue ([bool]$r.limit)
+  $s | Add-Member -Force -NotePropertyName perguntar -NotePropertyValue ([string]$(if ($r.ask) { $r.ask } else { 'ask' }))
+  $s | Add-Member -Force -NotePropertyName dono -NotePropertyValue ([int]$r.owner)
   Gravar-Estado $s
   return $r
 }
+# O que os pais escolheram: ask = pergunta quem vai usar | kid = nao pergunta, o tempo vai para o filho do computador | off = nao pergunta nem conta
+function Modo { $m = (Ler-Estado).perguntar; if ($m) { [string]$m } else { 'ask' } }
 # Ate quando (UTC) o filho pode usar o computador; sem limite na familia = sempre
 function Tempo-Ate([int]$kid) {
   $s = Ler-Estado
@@ -243,7 +247,10 @@ function Perguntar([string]$aviso) {
 
   # os pais podem abrir pelo celular (GameTask: liberar tempo ou "Abrir o computador para mim"): confere a cada 10 s
   $olhar = New-Object Windows.Forms.Timer; $olhar.Interval = 10000
-  $olhar.Add_Tick({ $r = Buscar-Quem 4; if ($r -and $null -ne $r.open) { $script:resposta = [int]$r.open; $f.Close() } })
+  $olhar.Add_Tick({ $r = Buscar-Quem 4
+    if ($r -and $null -ne $r.open) { $script:resposta = [int]$r.open; $f.Close() }
+    elseif ($r -and $r.ask -eq 'off') { $script:resposta = 0; $f.Close() } # os pais desligaram a pergunta pelo celular
+    elseif ($r -and $r.ask -eq 'kid') { $script:resposta = [int]$r.owner; $f.Close() } })
   $olhar.Start()
 
   # fica por cima: se minimizarem ou outra janela passar na frente, volta
@@ -331,9 +338,11 @@ public static class GtSom {
 if (-not (Ler-Estado)) { return }
 
 try { [void](Atualizar) } catch { }
+[void](Buscar-Quem 10) # sem internet: fica a escolha da ultima vez
 
 $quem = -1; $parado = $true; $antes = [DateTime]::UtcNow; $ultimo = [DateTime]::MinValue
 $ate = [DateTime]::MaxValue; $olhou = [DateTime]::UtcNow; $aviso = ''; $atualizou = [DateTime]::UtcNow; $somEm = [DateTime]::MinValue
+$modo = Modo
 Marcar -1 $antes
 while ($true) {
   $agora = [DateTime]::UtcNow
@@ -349,16 +358,23 @@ while ($true) {
   }
   if ($parado -and $ocio -lt 10) {
     $parado = $false
-    try { $quem = Perguntar $aviso } catch { $quem = -1 }
+    $modo = Modo
+    if ($modo -eq 'off') { $quem = 0 } # nao conta (como o responsavel)
+    elseif ($modo -eq 'kid') { $quem = [int](Ler-Estado).dono }
+    else { try { $quem = Perguntar $aviso } catch { $quem = -1 }; $modo = Modo }
     $aviso = ''
-    $ate = if ($quem -gt 0) { Tempo-Ate $quem } else { [DateTime]::MaxValue }
+    # shortcut: sem perguntar, o limite de tempo liberado nao vale (so a janela segura); se pedirem, bloquear o filho do computador sem tempo
+    $ate = if ($quem -gt 0 -and $modo -eq 'ask') { Tempo-Ate $quem } else { [DateTime]::MaxValue }
     Marcar $quem ([DateTime]::UtcNow)
     $olhou = [DateTime]::UtcNow
   }
-  # filho usando: a cada minuto confere se os pais deram mais tempo (ou tiraram) pelo celular
-  if ($quem -gt 0 -and ([DateTime]::UtcNow - $olhou).TotalSeconds -ge 60) {
+  # a cada minuto: os pais mudaram se pergunta? deram mais tempo (ou tiraram) para o filho que esta usando?
+  if (([DateTime]::UtcNow - $olhou).TotalSeconds -ge 60) {
     $olhou = [DateTime]::UtcNow
-    if (Buscar-Quem 5) { $ate = Tempo-Ate $quem }
+    if (Buscar-Quem 5) {
+      if ((Modo) -ne $modo -and -not $parado) { $parado = $true; $quem = -1; Marcar -1 ([DateTime]::UtcNow) } # vale ja: pergunta (ou nao) de novo
+      elseif ($quem -gt 0 -and $modo -eq 'ask') { $ate = Tempo-Ate $quem }
+    }
   }
   if (([DateTime]::UtcNow - $ultimo).TotalMinutes -ge 5) {
     $ultimo = [DateTime]::UtcNow

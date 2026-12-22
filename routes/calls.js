@@ -1,4 +1,4 @@
-// Ligação da família (voz, WebRTC): só entre aparelhos da mesma família que têm o app Android.
+// Ligação da família (voz, WebRTC): entre aparelhos da mesma família com o app Android ou com o GameTask aberto no computador.
 // O servidor só apresenta os dois lados (oferta, resposta e caminhos de rede); a voz vai direto entre os aparelhos
 // e só passa pelo servidor de retransmissão (TURN) quando a ligação direta não consegue.
 const express = require('express');
@@ -9,11 +9,14 @@ const router = express.Router();
 const RING_S = 45; // tempo tocando antes de "não atendeu"
 
 // este aparelho (token do Firebase que o app manda no cabeçalho x-gt-dev)
+// ou, no navegador do computador, o número dele (x-gt-web, "web-...", registrado como aparelho sem Firebase)
 async function me(req) {
-  const t = req.get('x-gt-dev') || '';
-  if (!t) return null;
-  const [[d]] = await pool.query('SELECT id,label,calls FROM fcm_tokens WHERE token=? AND family_id=?', [t, req.fid]);
-  return d || null;
+  for (const t of [req.get('x-gt-dev'), req.get('x-gt-web')]) {
+    if (!t) continue;
+    const [[d]] = await pool.query('SELECT id,label,calls FROM fcm_tokens WHERE token=? AND family_id=?', [t, req.fid]);
+    if (d) return d;
+  }
+  return null;
 }
 const wrap = (fn) => (req, res) => fn(req, res).catch(e => { console.error('ligação', e.message); res.status(500).json({ error: 'Erro interno' }); });
 
@@ -34,7 +37,7 @@ router.get('/calls/targets', wrap(async (req, res) => {
 // Começar a ligação: avisa os aparelhos escolhidos (tocam como ligação, mesmo com o app fechado)
 router.post('/calls', wrap(async (req, res) => {
   const mine = await me(req);
-  if (!mine) return res.status(400).json({ error: 'A ligação funciona no app Android do GameTask' });
+  if (!mine) return res.status(400).json({ error: 'A ligação funciona no app Android do GameTask ou no computador' });
   const want = (Array.isArray(req.body.to) ? req.body.to : []).map(Number).filter(Boolean);
   const [targets] = want.length ? await pool.query('SELECT id,token FROM fcm_tokens WHERE family_id=? AND id IN (?) AND id<>?', [req.fid, want, mine.id]) : [[]];
   if (!targets.length) return res.status(400).json({ error: 'Escolha para quem ligar' });

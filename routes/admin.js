@@ -729,6 +729,11 @@ router.put('/settings', wrap(async (req, res) => {
 }));
 
 // Tempo de tela só vale depois da aprovação (ligado = crianças não usam minutos de missões que os pais ainda não conferiram)
+// Tempo das recompensas proporcional às moedas (desligado = partes iguais entre as tarefas do dia)
+router.put('/time-by-coins', wrap(async (req, res) => {
+  await pool.query('UPDATE families SET time_by_coins=? WHERE id=?', [req.body.on ? 1 : 0, req.fid]);
+  res.json({ ok: true });
+}));
 router.put('/time-needs-ok', wrap(async (req, res) => {
   await pool.query('UPDATE families SET time_needs_ok=? WHERE id=?', [req.body.on ? 1 : 0, req.fid]);
   res.json({ ok: true });

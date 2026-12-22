@@ -31,6 +31,7 @@ async function accessToken() {
 
 // Envia para um aparelho. Retorna 'ok', 'gone' (token não existe mais) ou 'fail'.
 async function send(deviceToken, data) {
+  if (String(deviceToken).startsWith('web-')) return 'skip'; // computador (navegador): sem Firebase, ele confere sozinho com o GameTask aberto
   if (!on()) return 'fail';
   try {
     const r = await fetch(`https://fcm.googleapis.com/v1/projects/${account().project_id}/messages:send`, {

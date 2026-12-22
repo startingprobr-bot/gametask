@@ -112,6 +112,15 @@ const step = (m) => console.log('✔', m);
     await ok('POST', '/api/admin/tasks', { title: 'Só em outro dia', type: 'one_off', date: '2000-01-01', all_kids: true, reward_ids: [game] });
     home = await ok('GET', `/api/kids/${eva}/home`);
     assert.equal(home.tasks[0].rewards.find(r => r.reward_id === game).value, 1); step('tarefa de outro dia não divide o tempo de hoje');
+    // tempo proporcional às moedas: só a Tarefa 0 vale moedas (5), então ela leva os 20 min e as outras nada
+    await ok('PUT', '/api/admin/time-by-coins', { on: true });
+    home = await ok('GET', `/api/kids/${eva}/home`);
+    const val = (id) => home.tasks.find(t => t.id === id).rewards.find(r => r.reward_id === game).value;
+    assert.equal(val(ids[0]), 20); assert.equal(val(ids[1]), 0);
+    assert.equal((await ok('GET', '/api/auth/me')).timeByCoins, true);
+    await ok('PUT', '/api/admin/time-by-coins', { on: false });
+    home = await ok('GET', `/api/kids/${eva}/home`); assert.equal(val(ids[0]), 1); assert.equal(val(ids[1]), 1);
+    step('tempo proporcional às moedas (opção dos pais)');
 
     // esporádica de outro dia não aparece; com all_kids=false só vai para quem foi escolhido
     await ok('POST', '/api/admin/tasks', { title: 'Jiu-jitsu', type: 'one_off', date: '2000-01-01', time: '18:00', coins: 3, all_kids: true });
@@ -606,6 +615,20 @@ const step = (m) => console.log('✔', m);
     assert.equal((await anaPh('GET', `/api/calls/${cid}`)).data.status, 'ended');
     assert.ok(Array.isArray((await tab('GET', '/api/calls/ice')).data));
     step('ligação da família: chamar, tocar, atender, trocar sinais e desligar');
+    // computador (navegador): registra-se como aparelho e liga com o cabeçalho x-gt-web
+    const webTok = 'web-' + '1'.repeat(36);
+    await ok('POST', '/api/fcm', { token: webTok, label: 'Computador' });
+    const pcCall = async (method, url, body) => { const r = await fetch(BASE + url, { method, headers: { 'content-type': 'application/json', cookie, 'x-gt-web': webTok, 'x-gt-dev': 'https://push.exemplo/abc' }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, data: await r.json().catch(() => null) }; };
+    const pcT = (await pcCall('GET', '/api/calls/targets')).data;
+    assert.ok(pcT.some(t => t.label === 'Celular da Ana') && !pcT.some(t => t.label === 'Computador'));
+    const wid = (await pcCall('POST', '/api/calls', { to: [anaDev.id], from: 'Computador' })).data.id;
+    assert.equal((await anaPh('GET', '/api/calls/incoming')).data[0].id, wid);
+    await pcCall('POST', `/api/calls/${wid}/end`, {});
+    const pcDev = (await tab('GET', '/api/calls/targets')).data.find(t => t.label === 'Computador');
+    const backId = (await tab('POST', '/api/calls', { to: [pcDev.id], from: 'Eva' })).data.id;
+    assert.equal((await pcCall('GET', '/api/calls/incoming')).data[0].id, backId);
+    await tab('POST', `/api/calls/${backId}/end`, {});
+    step('ligação no computador: liga e recebe pelo navegador');
     // quem liga desiste antes de atenderem: a ligação acaba e para de tocar no outro aparelho
     const cid2 = (await tab('POST', '/api/calls', { to: [anaDev.id], from: 'Eva' })).data.id;
     assert.equal((await anaPh('GET', '/api/calls/incoming')).data[0].id, cid2);
@@ -723,6 +746,14 @@ const step = (m) => console.log('✔', m);
     await ok('PUT', '/api/admin/pc/limit', { on: false });
     assert.equal(await pcWho({ kid: ber }), 200);
     step('computador: liberar tempo para o filho e abrir pelo celular');
+    // os pais escolhem se o computador pergunta quem vai usar
+    assert.equal((await whoGet()).ask, 'ask');
+    await ok('PUT', `/api/admin/pc/${link.id}`, { ask: 'off' });
+    const w3 = await whoGet(); assert.equal(w3.ask, 'off'); assert.equal(w3.owner, eva);
+    assert.equal((await ok('GET', '/api/admin/pc')).find(p => p.id === link.id).ask, 'off');
+    assert.equal((await api('PUT', `/api/admin/pc/${link.id}`, { ask: 'talvez' })).status, 400);
+    await ok('PUT', `/api/admin/pc/${link.id}`, { ask: 'ask' });
+    step('computador: os pais ligam e desligam a pergunta "quem vai usar"');
     // bloqueio de apps desligado no aparelho ("Parar"): o app conta o que foi usado e os pais veem; o mesmo aviso não duplica
     const byp = { start: Date.now() - 60000, secs: 95, apps: [{ name: 'Roblox', secs: 95 }] };
     await ok('POST', `/api/kids/${ber}/bypass`, byp); await ok('POST', `/api/kids/${ber}/bypass`, byp);

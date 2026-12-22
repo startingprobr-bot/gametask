@@ -61,6 +61,9 @@ const SVG = {
   del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h11v14H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>',
 };
 
+// computador (navegador): também liga e atende a ligação da família enquanto o GameTask está aberto nele
+const WEB_TOK = !window.Capacitor?.isNativePlatform?.() && !/android|iphone|ipad|mobile/i.test(navigator.userAgent) && window.RTCPeerConnection && navigator.mediaDevices && window.crypto?.randomUUID
+  ? store.get('gt-web-dev') || (() => { const t = 'web-' + crypto.randomUUID(); store.set('gt-web-dev', t); return t; })() : '';
 // ---------- API ----------
 // este aparelho: token do app Android ou o endereço dos avisos do navegador (quando houver)
 const devId = () => (typeof fcmTok !== 'undefined' && fcmTok) || (typeof pushEndpoint !== 'undefined' && pushEndpoint) || '';
@@ -72,7 +75,7 @@ async function api(method, url, body, again = 0) {
   // sem resposta em 15 s: avisa em vez de deixar a tela parada para sempre
   const ab = new AbortController(), to = setTimeout(() => ab.abort(), 15000);
   const late = new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('demorou'), { name: 'AbortError' })), 15500)); // o canal nativo não aceita abort
-  try { r = await Promise.race([late, fetch('/api' + url, { method, signal: ab.signal, headers: { 'content-type': 'application/json', ...(me ? { 'x-gt-dev': me } : {}) }, body: body ? JSON.stringify(body) : undefined })]); }
+  try { r = await Promise.race([late, fetch('/api' + url, { method, signal: ab.signal, headers: { 'content-type': 'application/json', ...(me ? { 'x-gt-dev': me } : {}), ...(WEB_TOK ? { 'x-gt-web': WEB_TOK } : {}) }, body: body ? JSON.stringify(body) : undefined })]); }
   catch (e) { throw new Error(e?.name === 'AbortError' ? 'O GameTask está demorando para responder. Confira a internet e tente de novo.' : 'Sem conexão com o GameTask. Confira a internet e tente de novo.'); }
   finally { clearTimeout(to); }
   const d = await r.json().catch(() => null);
@@ -121,7 +124,7 @@ const sfx = {
   ring: () => tone([[988, .12], [784, .12], [988, .12], [784, .12], [1175, .3]], 'triangle', .09),
   fix: () => tone([[392, .2], [330, .2], [262, .45]], 'triangle', .09),
 };
-const callBtnHtml = () => window.Capacitor?.isNativePlatform?.() ? `<button class="btn ghost round call-btn" id="callBtn" aria-label="Ligar para a família">${SVG.phone}</button>` : '';
+const callBtnHtml = () => window.Capacitor?.isNativePlatform?.() || WEB_TOK ? `<button class="btn ghost round call-btn" id="callBtn" aria-label="Ligar para a família">${SVG.phone}</button>` : '';
 const sndBtnHtml = () => `<button class="btn ghost round" id="snd" aria-label="${muted ? 'Ligar som' : 'Desligar som'}">${muted ? SVG.off : SVG.on}</button>`;
 // No topo da tela do jogador: só o botão de ligar (no app). Sem ele (navegador), fica o do som.
 const kidBtnHtml = () => callBtnHtml() || sndBtnHtml();
@@ -868,11 +871,13 @@ function endCall(msg, remote) {
   if (bg && msg) { callSub(msg); $('.call-btns', bg).innerHTML = ''; setTimeout(() => bg.remove(), 2200); } else bg?.remove();
 }
 // ligação chegando com o app aberto (com o app fechado, quem toca é o Android)
-let incomingShown = 0;
+// no computador, confere mesmo com a aba escondida (o navegador pode atrasar até 1 min)
+let incomingShown = 0, webReg = 0;
 async function checkCalls() {
-  if (!NATIVE || call || !fcmTok || !ME.family || document.visibilityState !== 'visible') return;
+  if (call || !ME.family || (NATIVE ? !fcmTok || document.visibilityState !== 'visible' : !WEB_TOK)) return;
   try {
-    const p = await GtAlarm.callPending?.();
+    if (WEB_TOK && webReg !== ME.fid) { await api('POST', '/fcm', { token: WEB_TOK, label: store.get('gt-dev-label') || 'Computador' }); webReg = ME.fid; }
+    const p = await GtAlarm?.callPending?.();
     if (p?.declined) api('POST', `/calls/${p.declined}/end`, { reason: 'declined' }).catch(() => {});
     if (p?.answer) { const c = await api('GET', `/calls/${p.answer}`); if (c.status === 'ringing') return answerCall(+p.answer, c.from); }
     if ($('.call-bg')) return;
@@ -1757,7 +1762,7 @@ async function adminPending(pane, refresh) {
 
 async function adminKids(pane, refresh) {
   const all = await api('GET', '/admin/kids'), kids = all.filter(k => !k.adult), adults = all.filter(k => k.adult);
-  pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Filhos</h2><div class="btns">${NATIVE ? `<button class="btn ghost round rb" id="callAny" aria-label="Ligar" title="Ligar">${SVG.phone}</button>` : ''}${kids.filter(k => k.active).length > 1 ? `<button class="btn ghost round rb" id="msgAll" aria-label="Recado para todos" title="Recado para todos">${SVG.mega}</button>` : ''}<button class="btn green round rb" id="new" aria-label="Adicionar filho" title="Adicionar filho">${SVG.plus}</button></div></div>
+  pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Filhos</h2><div class="btns">${NATIVE || WEB_TOK ? `<button class="btn ghost round rb" id="callAny" aria-label="Ligar" title="Ligar">${SVG.phone}</button>` : ''}${kids.filter(k => k.active).length > 1 ? `<button class="btn ghost round rb" id="msgAll" aria-label="Recado para todos" title="Recado para todos">${SVG.mega}</button>` : ''}<button class="btn green round rb" id="new" aria-label="Adicionar filho" title="Adicionar filho">${SVG.plus}</button></div></div>
     ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${esc(k.name)}</b>${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
       <div class="kid-act">${k.active ? `<button class="btn ghost round rb" data-msg="${k.id}" aria-label="Recado para ${esc(k.name)}" title="Recado">${SVG.mega}</button>` : ''}${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} round rb" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}<button class="btn ghost round rb" data-e="${k.id}" aria-label="Editar ${esc(k.name)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
     ${adults.length ? `<section class="box"><div class="box-h"><h2 class="d">Adultos no jogo</h2></div>
@@ -1965,7 +1970,7 @@ async function adminTasks(pane, refresh) {
       $('[data-hint]', f).textContent = f.all_kids.value === '1' ? 'Todos os filhos, inclusive os que entrarem depois.' : f.all_kids.value === '2' ? 'Filhos e adultos que participam da rotina. Adultos não ganham moedas.' : '';
       $$('[name=rw]', f).forEach(c => {
         const n = +c.dataset.n + (c.checked && c.dataset.linked === '0' ? 1 : 0) - (!c.checked && c.dataset.linked === '1' ? 1 : 0);
-        c.parentElement.querySelector('[data-pv]').textContent = !c.checked ? '' : c.dataset.k === 'time' ? `${num(c.dataset.t)} ${c.dataset.u} divididos entre as tarefas de cada dia` : '+1 na meta';
+        c.parentElement.querySelector('[data-pv]').textContent = !c.checked ? '' : c.dataset.k === 'time' ? `${num(c.dataset.t)} ${c.dataset.u} ${ME.timeByCoins ? 'repartidos pelas moedas das tarefas de cada dia' : 'divididos entre as tarefas de cada dia'}` : '+1 na meta';
       });
     };
     f.addEventListener('change', upd); upd();
@@ -2178,7 +2183,7 @@ async function adminRewards(pane, refresh) {
   const kidsOnly = allKids.filter(k => k.active && !k.adult);
   pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Prêmios</h2><button class="btn green round rb" id="new" aria-label="Novo prêmio" title="Novo prêmio">${SVG.plus}</button></div>
     ${rewards.length ? `<div class="list">${rewards.map(r => `<div class="item ${r.active ? '' : 'off'}"><div class="ic">${im(r.icon, '', 'game')}</div><div class="grow"><div class="t">${esc(r.title)}</div>
-      <div class="s">${r.kind === 'time' ? `${num(r.total_value)} ${esc(r.unit)} por dia · ${pl(r.task_count, 'tarefa', 'tarefas')}${r.task_count ? ' · divididos entre as tarefas de cada dia' : ''}` : `Meta: ${num(r.total_value)} ${r.goal_mode === 'coins' ? 'moedas' : 'missões'}`}${r.kid_id ? ` · <b>só para ${esc(r.kid_name || '?')}</b>` : ''}</div>
+      <div class="s">${r.kind === 'time' ? `${num(r.total_value)} ${esc(r.unit)} por dia · ${pl(r.task_count, 'tarefa', 'tarefas')}${r.task_count ? (ME.timeByCoins ? ' · repartidos pelas moedas das tarefas' : ' · divididos entre as tarefas de cada dia') : ''}` : `Meta: ${num(r.total_value)} ${r.goal_mode === 'coins' ? 'moedas' : 'missões'}`}${r.kid_id ? ` · <b>só para ${esc(r.kid_name || '?')}</b>` : ''}</div>
       ${r.kind === 'goal' && r.active ? `<div class="gprog">${prog(r).map(({ k, g }) => `<div class="gp"><span class="gn">${esc(k.name)}</span><span class="bar"><i style="width:${Math.min(100, g.progress / g.target * 100).toFixed(1)}%"></i></span><span class="num">${num(g.progress)}/${num(g.target)}</span>${g.ready && full() ? `<button class="btn green sm" data-redeem="${k.id}:${r.id}">Entregar</button>` : ''}</div>`).join('')}</div>` : ''}</div>
       <div class="btns">${r.kind === 'time' && r.active && wal.kids.length ? `<button class="btn ghost round rb" data-give="${r.id}" aria-label="Dar minutos" title="Dar minutos">${im('gift')}</button><button class="btn ghost round rb" data-use="${r.id}" aria-label="Tempo usado" title="Tempo usado">${im('stopwatch')}</button>` : ''}<button class="btn ghost round rb" data-e="${r.id}" aria-label="Editar ${esc(r.title)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('gift', 'Crie tempo de videogame, YouTube ou uma meta como ir ao parque.')}</section>`;
   const form = (r = { title: '', icon: 'game', kind: 'time', unit: 'min', total_value: 20, goal_mode: 'tasks', active: 1 }) => `
@@ -2379,7 +2384,9 @@ function pcDay(kid) {
 async function pcSettings(box, refresh) {
   const list = await api('GET', '/admin/pc');
   $('[data-pcs]', box).innerHTML = list.map(p => `<div class="item"><div class="ic">${im('laptop')}</div><div class="grow"><div class="t">${esc(p.label)}</div>
-    <div class="s">${seenText(p.ago)}</div></div>
+    <div class="s">${seenText(p.ago)}</div>
+    ${full() ? `<select class="pc-ask" data-pcask="${p.id}" aria-label="Janela Quem vai usar em ${esc(p.label)}">${[['ask', 'Pergunta quem vai usar'], ['kid', `Não pergunta: o tempo vai para ${p.kid || 'o filho do computador'}`], ['off', 'Não pergunta e não conta o tempo']]
+      .map(([v, t]) => `<option value="${v}" ${(p.ask || 'ask') === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}</div>
     ${full() ? `<div class="btns"><button class="btn ghost sm" data-pcdel="${p.id}">Desligar</button></div>` : ''}</div>`).join('') || '';
   if (list.length) {
     const lim = await api('GET', '/admin/pc/limit');
@@ -2390,6 +2397,7 @@ async function pcSettings(box, refresh) {
     const cb = $('[data-pclimit]', box); if (cb) cb.onchange = guard(async () => { await api('PUT', '/admin/pc/limit', { on: cb.checked }); toast(cb.checked ? 'Agora os filhos precisam de tempo liberado' : 'Computador sem limite'); });
     $('[data-pcopen]', box).onclick = guard(async () => { sfx.tap(); await api('POST', '/admin/pc/open', {}); toast('Pedido enviado. O computador abre em até 10 segundos'); });
   }
+  $$('[data-pcask]', box).forEach(s => s.onchange = guard(async () => { await api('PUT', '/admin/pc/' + s.dataset.pcask, { ask: s.value }); sfx.tap(); toast('Pronto. O computador muda em até 1 minuto'); }));
   $$('[data-pcdel]', box).forEach(b => b.onclick = () => sheet('Desligar este computador?', '<p class="lead">O GameTask para de receber o tempo dele e apaga tudo o que ele já mandou.</p>', async () => {
     await api('DELETE', '/admin/pc/' + b.dataset.pcdel);
     if (store.get('gt-pc') === b.dataset.pcdel) store.set('gt-pc', '');
@@ -2404,7 +2412,9 @@ async function adminSettings(pane, refresh) {
   const access = (m) => m.full_access ? 'Acesso completo' : 'Dia a dia';
   pane.innerHTML = `${full() ? `<section class="box" data-sum="${ME.timeNeedsOk ? 'Só depois da sua aprovação' : 'Na hora em que a criança marca'}"><div class="box-h"><h2 class="d">Tempo de tela</h2></div>
       <label class="check"><input type="checkbox" id="tno" ${ME.timeNeedsOk ? 'checked' : ''}>Os minutos só valem depois que eu aprovo a missão</label>
-      <p class="hint">Ligado: a criança marca a missão, mas o tempo de videogame, TV ou YouTube só aparece no cronômetro quando um responsável aprova. Desligado: ela já pode usar na hora, e se você rejeitar, os minutos saem. Para dar minutos de presente, use <b>Dar minutos</b> na aba Prêmios.</p></section>` : ''}
+      <p class="hint">Ligado: a criança marca a missão, mas o tempo de videogame, TV ou YouTube só aparece no cronômetro quando um responsável aprova. Desligado: ela já pode usar na hora, e se você rejeitar, os minutos saem. Para dar minutos de presente, use <b>Dar minutos</b> na aba Prêmios.</p>
+      <label class="check"><input type="checkbox" id="tbc" ${ME.timeByCoins ? 'checked' : ''}>Tempo proporcional às moedas</label>
+      <p class="hint">Ligado: tarefa que vale mais moedas dá mais tempo. Ex.: 60 min com lavar louça (3 moedas) e arrumar a cama (1 moeda) = 45 min e 15 min. Tarefa sem moedas não dá tempo. Desligado: o tempo é dividido em partes iguais entre as tarefas do dia.</p></section>` : ''}
     ${full() ? `<form class="box" id="f" novalidate data-sum="1 moeda = ${brl(w.settings.coin_value)}"><div class="box-h"><h2 class="d">Moedas</h2></div>
       <div class="field"><label for="cv">Valor de 1 moeda em reais</label><input id="cv" name="coin_value" type="number" step="0.01" min="0" value="${w.settings.coin_value}" inputmode="decimal"></div>
       <p class="hint">A aprovação automática é escolhida em cada filho, na aba Filhos.</p>
@@ -2433,6 +2443,7 @@ async function adminSettings(pane, refresh) {
     ${full() ? `<section class="box" data-sum="${ME.access?.status === 'paid' ? 'Ativa' : ME.access?.status === 'trial' ? 'Período grátis' : 'Ver planos'}"><div class="box-h"><h2 class="d">Assinatura</h2><a class="btn sm" href="#/assinar">${ME.access?.status === 'paid' ? 'Renovar' : 'Ver planos'}</a></div><p class="lead">${planText(ME.access)}</p><div id="guar"></div></section>` : ''}
     <section class="box" data-sum="Desconectar"><div class="box-h"><h2 class="d">Este aparelho</h2></div><p class="lead">Desconectar faz o aparelho pedir o e-mail e a senha de novo.</p><div class="actions"><button class="btn red sm" id="out">Desconectar</button></div></section>`;
   pcSettings($('#pcBox', pane), refresh).catch(() => {});
+  const tbc = $('#tbc', pane); if (tbc) tbc.onchange = guard(async () => { await api('PUT', '/admin/time-by-coins', { on: tbc.checked }); ME.timeByCoins = tbc.checked; sfx.tap(); toast(tbc.checked ? 'Pronto: o tempo segue as moedas de cada tarefa' : 'Pronto: o tempo é dividido em partes iguais'); });
   const tno = $('#tno', pane); if (tno) tno.onchange = guard(async () => { await api('PUT', '/admin/time-needs-ok', { on: tno.checked }); ME.timeNeedsOk = tno.checked; sfx.tap(); toast(tno.checked ? 'Pronto: minutos só depois da aprovação' : 'Pronto: minutos valem na hora'); });
 
 
