@@ -748,6 +748,55 @@ async function rewardMapPicker() {
   await closed;
 }
 
+// ---------- Foto da missão: só pela câmera (sem galeria) ----------
+// Mostra a câmera na própria tela, tira a foto e reduz para no máximo 1000 px. Devolve o JPEG ou null (cancelou).
+function takePhoto(title) {
+  return new Promise((resolve) => {
+    const bg = document.createElement('div'); bg.className = 'cam-bg'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-label', 'Foto: ' + title);
+    bg.innerHTML = `<div class="cam-card"><p class="cam-t">${im('camera')}${esc(title)}</p><div class="cam-view"><video playsinline muted autoplay></video><img alt="Foto tirada" hidden></div>
+      <p class="cam-msg" aria-live="polite">Abrindo a câmera…</p><div class="cam-btns"></div></div>`;
+    document.body.append(bg);
+    const v = $('video', bg), img = $('img', bg), msg = $('.cam-msg', bg), btns = $('.cam-btns', bg);
+    let stream = null, blob = null;
+    const show = (taken) => {
+      v.hidden = taken; img.hidden = !taken;
+      if (stream) msg.textContent = taken ? 'Ficou boa?' : 'Mostre a missão feita e toque em Tirar foto';
+      btns.innerHTML = taken ? '<button type="button" class="btn ghost" data-c="again">Tirar de novo</button><button type="button" class="btn green" data-c="use">Usar foto</button>'
+        : `<button type="button" class="btn ghost" data-c="x">Cancelar</button><button type="button" class="btn green" data-c="shot" ${stream ? '' : 'disabled'}>${im('camera')}Tirar foto</button>`;
+    };
+    const close = (r) => { stream?.getTracks().forEach(t => t.stop()); if (img.src) URL.revokeObjectURL(img.src); bg.remove(); resolve(r); };
+    bg.onclick = async (e) => {
+      const c = e.target.closest('[data-c]')?.dataset.c; if (!c) return;
+      sfx.tap();
+      if (c === 'x') return close(null);
+      if (c === 'use') return close(blob);
+      if (c === 'again') return show(false);
+      if (!v.videoWidth) return;
+      const k = Math.min(1, 1000 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement('canvas');
+      cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+      cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+      blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.7));
+      if (!blob) return;
+      if (img.src) URL.revokeObjectURL(img.src);
+      img.src = URL.createObjectURL(blob); show(true);
+    };
+    show(false);
+    (navigator.mediaDevices?.getUserMedia ? navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }) : Promise.reject(new Error('sem câmera')))
+      .then(s => { if (!bg.isConnected) return s.getTracks().forEach(t => t.stop()); stream = s; v.srcObject = s; v.play().catch(() => {}); show(false); })
+      .catch(() => { msg.textContent = 'Não deu para abrir a câmera. Permita a câmera para o GameTask e tente de novo.'; });
+  });
+}
+async function sendPhoto(kidId, taskId, blob) {
+  const r = await fetch(`/api/kids/${kidId}/tasks/${taskId}/photo`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob }).catch(() => null);
+  if (!r?.ok) throw new Error((r && (await r.json().catch(() => null))?.error) || 'Não deu para enviar a foto. Confira a internet e tente de novo.');
+}
+// Foto guardada no servidor (pais): vira um endereço local para o <img> (funciona também no app Android)
+async function photoUrl(kidId, taskId) {
+  const r = await fetch(`/api/admin/photos/${kidId}/${taskId}`); if (!r.ok) return '';
+  return URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'image/jpeg' }));
+}
+const photoBig = (src, title) => { const bg = sheet(title, `<img class="photo-big" src="${src}" alt="Foto: ${esc(title)}">`, null, { saveLabel: '' }); const sv = bg.querySelector('.actions .btn:not([data-x])'); if (sv) sv.hidden = true; };
+
 // ---------- Ligação da família (voz entre os aparelhos com o app) ----------
 // Quem liga cria a ligação; o servidor avisa os aparelhos escolhidos (tocam como ligação, mesmo com o app fechado).
 // A voz vai direto entre os aparelhos (WebRTC); o servidor só faz a apresentação dos dois lados.
@@ -1400,6 +1449,7 @@ async function viewKid(id) {
         t.mine ? `<span class="chip mine">${im('pencil')}Sua</span>` : '',
         t.timer ? `<span class="chip time">${im('stopwatch')}${Math.round(t.timer.minutes)}min</span>` : '',
         t.coins > 0 ? `<span class="chip">${im('coin')}${num(t.coins)}</span>` : '',
+        t.photo_req && !t.photo && !doneLike(t.status) ? `<span class="chip">${im('camera')}Foto</span>` : '',
         ...t.rewards.filter(r => r.kind === 'time').map(r => `<span class="chip time">${im(r.icon, '', 'game')}${Math.max(1, Math.round(r.value))}${esc(r.unit)}</span>`),
       ].join('');
       const tm = t.timer, trun = tm && running(tm), tkey = `${d.kid.id}:t${t.id}`;
@@ -1409,7 +1459,7 @@ async function viewKid(id) {
         : `<button class="btn go redo-btn" data-do="${t.id}" aria-label="Refazer: ${esc(t.title)}">${SVG.redo}<span>Refazer</span></button>`;
       return `<article class="mission ${doneLike(t.status) ? 'done' : t.status === 'rejected' ? 'rejected' : ''}" data-m="${t.id}" style="animation-delay:${i * 45}ms">
         <div class="info"><span class="tile" data-tile="${t.id}">${im(t.icon)}</span><div class="ttl" data-say="${t.id}" role="button" tabindex="0" aria-label="${esc(t.title)}. Toque para ouvir"><span class="tt">${esc(t.title)}</span></div>${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}${t.note_ask ? `<button type="button" class="note-line ${t.note ? '' : 'empty'}" data-note="${t.id}" aria-label="Anotação: ${esc(t.note_ask)}">${im('pencil')}<span>${t.note ? `${t.note.day === d.day ? '' : '<i>Última:</i> '}${esc(t.note.note)}` : esc(t.note_ask)}</span></button>` : ''}<div class="chips">${chips}</div></div>
-        <div class="act">${act}${t.mine && t.status === 'todo' ? `<button type="button" class="link mine-del" data-delmine="${t.id}">Apagar</button>` : ''}</div></article>`;
+        <div class="act">${act}${t.photo_req && !t.photo && doneLike(t.status) ? `<button type="button" class="link" data-photo="${t.id}">${im('camera')}Tirar foto</button>` : ''}${t.mine && t.status === 'todo' ? `<button type="button" class="link mine-del" data-delmine="${t.id}">Apagar</button>` : ''}</div></article>`;
     };
     const head = todo.length ? (todo.length === 1 ? 'Falta 1!' : `Faltam ${todo.length}!`) : d.total ? 'Tudo feito!' : 'Dia livre!';
     const sub = todo.length && canWin > 0 ? `${im('coin')}<span>Ainda dá para ganhar <b>+${num(canWin)}</b> moedas hoje</span>`
@@ -1456,6 +1506,7 @@ async function viewKid(id) {
     $$('[data-do]').forEach(b => b.onclick = guard(async () => {
       const tn = d.tasks.find(x => x.id === +b.dataset.do);
       if (tn.note_ask && tn.note?.day !== d.day && !noted.has(tn.id)) { sfx.tap(); return openNote(tn, () => { noted.add(tn.id); b.click(); }); }
+      if (tn.photo_req && !tn.photo) { sfx.tap(); const ph = await takePhoto(tn.title); if (!ph) return; await sendPhoto(id, tn.id, ph); tn.photo = true; }
       b.disabled = true;
       const r = b.getBoundingClientRect(); sparks(r.left + r.width / 2, r.top + r.height / 2); sfx.done();
       const t = d.tasks.find(x => x.id === +b.dataset.do), last = todo.length === 1;
@@ -1474,6 +1525,10 @@ async function viewKid(id) {
       const gl = t.rewards.filter(r => r.kind !== 'time');
       if (gl.length && !last) setTimeout(() => toast(gl.map(r => `+1 ${r.title}`).join(' · ')), reduced ? 0 : 1100);
       if (last && (nd.wheel?.ready || !store.get(`gt-all-${id}-${d.day}`))) { store.set(`gt-all-${id}-${d.day}`, '1'); setTimeout(() => nd.wheel?.ready ? spinIt(nd.wheel, true) : burst('trophy', 'Dia completo!', `${d.kid.name}, você fez todas as missões de hoje!`, 'Oba!'), 1500); }
+    }));
+    $$('[data-photo]').forEach(b => b.onclick = guard(async () => { // missão com cronômetro: concluiu sozinha, a foto vem depois
+      sfx.tap(); const t = d.tasks.find(x => x.id === +b.dataset.photo), ph = await takePhoto(t.title); if (!ph) return;
+      await sendPhoto(id, t.id, ph); toast('Foto enviada'); await load();
     }));
     $$('[data-timer]').forEach(b => b.onclick = () => { sfx.tap(); openTimer(+b.dataset.timer); });
     $$('[data-tt]').forEach(b => b.onclick = guard(async () => {
@@ -1747,6 +1802,7 @@ async function adminPending(pane, refresh) {
   for (const r of rows) { let g = groups.find(x => x.id === r.kid_id); if (!g) groups.push(g = { id: r.kid_id, name: r.kid, avatar: r.avatar, color: r.color, rows: [] }); g.rows.push(r); }
   const item = (r) => `<div class="item pend-item"><div class="ic">${im(r.icon)}</div><div class="grow"><div class="t">${esc(r.title)}</div>
       <div class="s">${dayName(String(r.day).slice(0, 10))}${r.coins > 0 ? ` · ${pl(r.coins, 'moeda', 'moedas')}` : ''}</div>${r.note ? `<div class="s pend-note">${im('pencil')}${esc(r.note)}</div>` : ''}</div>
+      ${r.photo ? `<button type="button" class="pend-photo" data-ph="${r.kid_id}/${r.task_id}" data-pt="${esc(r.title)}" aria-label="Ver a foto: ${esc(r.title)}"><img alt=""></button>` : ''}
       <div class="btns"><button class="btn ghost sm icon-only no-btn" data-no="${r.id}" aria-label="Rejeitar ${esc(r.title)}" title="Rejeitar">${SVG.x}</button><button class="btn green sm icon-only ok-btn" data-ok="${r.id}" aria-label="Aprovar ${esc(r.title)}" title="Aprovar">${SVG.check}</button></div></div>`;
   pane.innerHTML = rows.length ? `${groups.length > 1 ? `<div class="pend-top"><span>${pl(rows.length, 'missão', 'missões')} de ${groups.length} filhos</span><button class="btn green sm" id="all">Aprovar todas</button></div>` : ''}
     ${groups.map(g => `<section class="box pend-kid" style="--c:${esc(g.color || '#2a6cf0')}"><div class="box-h"><div class="pend-who"><span class="kid-av" style="background:${esc(g.color || '#2a6cf0')}33">${im(g.avatar, '', 'fox')}</span><h2 class="d">${esc(g.name)}</h2><span class="cnt">${g.rows.length}</span></div>
@@ -1758,6 +1814,16 @@ async function adminPending(pane, refresh) {
   $$('[data-no]').forEach(b => b.onclick = act('/admin/reject', [+b.dataset.no], 'Rejeitada'));
   $$('[data-kidall]').forEach(b => { const g = groups.find(x => x.id == b.dataset.kidall); b.onclick = act('/admin/approve', g.rows.map(r => r.id), `Todas de ${g.name} aprovadas`); });
   const all = $('#all'); if (all) all.onclick = act('/admin/approve', rows.map(r => r.id), 'Todas aprovadas');
+  // fotos das missões de hoje: na aprovação e, depois de aprovadas, numa lista até a meia-noite
+  const photos = await api('GET', '/admin/photos').catch(() => []);
+  if (photos.length) pane.insertAdjacentHTML('beforeend', `<section class="box"><div class="box-h"><h2 class="d">Fotos de hoje</h2></div>
+    <p class="hint">Ficam aqui até a meia-noite e depois são apagadas.</p><div class="photos-today">${photos.map(p => `<button type="button" class="photo-cell" data-ph="${p.kid_id}/${p.task_id}" data-pt="${esc(p.title)} · ${esc(p.kid)}">
+      <img alt=""><span>${esc(p.kid)} · ${esc(p.title)}</span></button>`).join('')}</div></section>`);
+  $$('[data-ph]', pane).forEach(async (b) => {
+    const [k, t] = b.dataset.ph.split('/'), src = await photoUrl(k, t).catch(() => '');
+    if (!src) return b.remove();
+    b.querySelector('img').src = src; b.onclick = () => { sfx.tap(); photoBig(src, b.dataset.pt); };
+  });
 }
 
 async function adminKids(pane, refresh) {
@@ -1932,12 +1998,14 @@ async function adminTasks(pane, refresh) {
     else sheet('Apagar a tarefa?', `<p class="lead" style="margin-top:6px"><b>${esc(t.title)}</b> sai da lista de todos os filhos.</p>`,
       async () => { const r = await api('DELETE', `/admin/tasks/${id}`); toast(r.archived ? 'Tarefa desativada (já tinha histórico)' : 'Tarefa apagada'); refresh(); }, { saveLabel: 'Apagar', danger: true });
   });
-  const blank = () => ({ title: '', icon: 'star', description: '', note_ask: '', type: 'daily', weekdays: '0123456', date: '', time: '', repeat_weekly: 0, carry: 0, coins: 0, minutes: 0, all_kids: 1, kid_ids: [], reward_ids: [], active: 1 });
+  const blank = () => ({ title: '', icon: 'star', description: '', note_ask: '', photo_req: 0, type: 'daily', weekdays: '0123456', date: '', time: '', repeat_weekly: 0, carry: 0, coins: 0, minutes: 0, all_kids: 1, kid_ids: [], reward_ids: [], active: 1 });
   const form = (t = blank()) => `
     ${iconName('tt', 'Nome da tarefa', `<input id="tt" name="title" value="${esc(t.title)}" placeholder="Arrumar a cama" required>`, TASK_ICONS, slug(t.icon))}
     <div class="field"><label for="td">Detalhe (opcional)</label><input id="td" name="description" value="${esc(t.description)}" placeholder="Antes do café"></div>
     <div class="field"><label for="tna">Pedir uma anotação (opcional)</label><input id="tna" name="note_ask" maxlength="80" value="${esc(t.note_ask || '')}" placeholder="Qual livro, capítulo e página?">
       <p class="hint">A criança responde ao concluir e, da próxima vez, vê o que anotou.</p></div>
+    <label class="check"><input type="checkbox" name="photo_req" ${t.photo_req ? 'checked' : ''}>${im('camera')}Exige foto para concluir</label>
+    <p class="hint">A criança tira a foto na hora, pela câmera (não dá para escolher da galeria). Você vê ao aprovar. As fotos são apagadas à meia-noite.</p>
     <div class="field"><span class="lab">Quando</span>${seg('type', [['daily', 'Repete'], ['one_off', 'Dia marcado'], ['carry', 'Até fazer']], t.carry ? 'carry' : t.type)}
       <p class="hint" data-show="carry">Fica na lista todo dia até ser feita, como limpar o ventilador. Depois de feita, some.</p></div>
     <div class="field" data-show="daily"><span class="lab">Dias da semana</span><div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" name="wd" value="${i}" ${t.weekdays.includes(i) ? 'checked' : ''}><span title="${DAYN[i]}">${d}</span></label>`).join('')}</div></div>
@@ -1956,7 +2024,7 @@ async function adminTasks(pane, refresh) {
       ${rewards.filter(r => r.active && !(r.kind === 'goal' && r.goal_mode === 'coins')).map(r => { const linked = t.reward_ids.includes(r.id); return `<label class="check"><input type="checkbox" name="rw" value="${r.id}" data-t="${r.total_value}" data-n="${r.task_count}" data-linked="${linked ? 1 : 0}" data-k="${r.kind}" data-u="${esc(r.unit)}" ${linked ? 'checked' : ''}>${im(r.icon, '', 'game')}${esc(r.title)}<span class="muted" data-pv></span></label>`; }).join('') || '<p class="hint">Crie recompensas na aba Recompensas.</p>'}</div></div>
     <label class="check"><input type="checkbox" name="active" ${t.active ? 'checked' : ''}>Tarefa ativa</label>`;
   const read = (f) => ({
-    title: f.title.value, icon: f.icon.value, description: f.description.value, note_ask: f.note_ask.value, type: f.type.value === 'carry' ? 'one_off' : f.type.value,
+    title: f.title.value, icon: f.icon.value, description: f.description.value, note_ask: f.note_ask.value, photo_req: f.photo_req.checked, type: f.type.value === 'carry' ? 'one_off' : f.type.value,
     weekdays: $$('[name=wd]:checked', f).map(x => x.value).join('') || '0123456', date: f.date.value, time: f.time.value,
     repeat_weekly: f.type.value === 'one_off' && f.repeat_weekly.checked, carry: f.type.value === 'carry', coins: f.coins.value, minutes: f.minutes.value, all_kids: +f.all_kids.value,
     kid_ids: $$('[name=kid]:checked', f).map(x => +x.value), reward_ids: $$('[name=rw]:checked', f).map(x => +x.value), active: f.active.checked,

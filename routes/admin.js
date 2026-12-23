@@ -126,11 +126,11 @@ async function saveTask(req, id) {
   const b = req.body, fid = req.fid;
   const v = [b.title.trim(), b.icon || 'star', b.description || null, b.type === 'one_off' ? 'one_off' : 'daily',
     b.weekdays || '0123456', b.type === 'one_off' ? b.date : null, b.time || null, bool(b.repeat_weekly),
-    +b.coins || 0, Math.max(0, Math.min(2, +b.all_kids || 0)), bool(b.active ?? 1), bool(b.type === 'one_off' && !b.repeat_weekly && b.carry), Math.max(0, Math.min(600, Math.round(+b.minutes || 0))), String(b.note_ask || '').trim().slice(0, 80) || null];
+    +b.coins || 0, Math.max(0, Math.min(2, +b.all_kids || 0)), bool(b.active ?? 1), bool(b.type === 'one_off' && !b.repeat_weekly && b.carry), Math.max(0, Math.min(600, Math.round(+b.minutes || 0))), String(b.note_ask || '').trim().slice(0, 80) || null, bool(b.photo_req)];
   if (id) {
-    await pool.query('UPDATE tasks SET title=?,icon=?,description=?,type=?,weekdays=?,date=?,time=?,repeat_weekly=?,coins=?,all_kids=?,active=?,carry=?,minutes=?,note_ask=? WHERE id=? AND family_id=?', [...v, id, fid]);
+    await pool.query('UPDATE tasks SET title=?,icon=?,description=?,type=?,weekdays=?,date=?,time=?,repeat_weekly=?,coins=?,all_kids=?,active=?,carry=?,minutes=?,note_ask=?,photo_req=? WHERE id=? AND family_id=?', [...v, id, fid]);
   } else {
-    const [r] = await pool.query('INSERT INTO tasks (title,icon,description,type,weekdays,date,time,repeat_weekly,coins,all_kids,active,carry,minutes,note_ask,family_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [...v, fid]);
+    const [r] = await pool.query('INSERT INTO tasks (title,icon,description,type,weekdays,date,time,repeat_weekly,coins,all_kids,active,carry,minutes,note_ask,photo_req,family_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [...v, fid]);
     id = r.insertId;
   }
   await pool.query('DELETE FROM task_kids WHERE task_id=?', [id]);
@@ -411,7 +411,8 @@ router.delete('/rewards/:id', wrap(async (req, res) => {
 // ---------- Aprovações ----------
 router.get('/pending', wrap(async (req, res) => {
   const [rows] = await pool.query(
-    `SELECT c.id,c.day,c.created_at,t.title,t.icon,t.coins,k.id kid_id,k.name kid,k.avatar,k.color,
+    `SELECT c.id,c.day,c.created_at,c.task_id,t.title,t.icon,t.coins,k.id kid_id,k.name kid,k.avatar,k.color,
+       EXISTS(SELECT 1 FROM task_photos p WHERE p.kid_id=c.kid_id AND p.task_id=c.task_id AND p.day=c.day) photo,
        (SELECT n.note FROM task_notes n WHERE n.kid_id=c.kid_id AND n.task_id=c.task_id AND n.day=c.day) note FROM completions c
      JOIN tasks t ON t.id=c.task_id JOIN kids k ON k.id=c.kid_id
      WHERE c.family_id=? AND c.status='pending' ORDER BY k.sort,k.id,c.day,c.id`, [req.fid]);
@@ -426,7 +427,21 @@ router.post('/reject', wrap(async (req, res) => {
   const ids = (req.body.ids || []).map(Number);
   if (!ids.length) return res.json({ rejected: 0 });
   const [r] = await pool.query("UPDATE completions SET status='rejected',decided_at=NOW() WHERE family_id=? AND status='pending' AND id IN (?)", [req.fid, ids]);
+  // recusada: a foto sai, para a criança tirar outra ao refazer
+  await pool.query('DELETE p FROM task_photos p JOIN completions c ON c.kid_id=p.kid_id AND c.task_id=p.task_id AND c.day=p.day WHERE c.family_id=? AND c.id IN (?)', [req.fid, ids]);
   res.json({ rejected: r.affectedRows });
+}));
+// Fotos das missões de hoje (ficam até a meia-noite)
+router.get('/photos', wrap(async (req, res) => {
+  await pool.query('DELETE FROM task_photos WHERE day<?', [today()]);
+  const [rows] = await pool.query(`SELECT p.kid_id,p.task_id,k.name kid,t.title,c.status FROM task_photos p JOIN kids k ON k.id=p.kid_id JOIN tasks t ON t.id=p.task_id
+    LEFT JOIN completions c ON c.kid_id=p.kid_id AND c.task_id=p.task_id AND c.day=p.day WHERE p.family_id=? AND p.day=? ORDER BY p.created_at DESC`, [req.fid, today()]);
+  res.json(rows);
+}));
+router.get('/photos/:kid(\\d+)/:task(\\d+)', wrap(async (req, res) => {
+  const [[p]] = await pool.query('SELECT img FROM task_photos WHERE family_id=? AND kid_id=? AND task_id=? AND day=?', [req.fid, +req.params.kid, +req.params.task, today()]);
+  if (!p) return res.status(404).json({ error: 'Foto não encontrada (as fotos são apagadas à meia-noite)' });
+  res.set('Cache-Control', 'private, no-store').type('image/jpeg').send(p.img);
 }));
 
 // ---------- Carteira ----------

@@ -154,6 +154,10 @@ const SCHEMA = [
 `CREATE TABLE IF NOT EXISTS bypasses (
   id INT AUTO_INCREMENT PRIMARY KEY, family_id INT NOT NULL, kid_id INT NOT NULL, started_at DATETIME NOT NULL, secs INT NOT NULL,
   apps VARCHAR(300) NOT NULL DEFAULT '', UNIQUE KEY u (kid_id, started_at), INDEX(family_id, started_at))`,
+// Foto da missão (tirada pela câmera do app): guardada só no dia, para os pais conferirem; à meia-noite é apagada
+`CREATE TABLE IF NOT EXISTS task_photos (
+  kid_id INT NOT NULL, task_id INT NOT NULL, day DATE NOT NULL, family_id INT NOT NULL, img MEDIUMBLOB NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (kid_id, task_id, day), INDEX(family_id, day))`,
 // Anotação da criança numa missão (ex.: livro, capítulo e página), uma por dia; a mais recente aparece da próxima vez
 `CREATE TABLE IF NOT EXISTS task_notes (
   kid_id INT NOT NULL, task_id INT NOT NULL, day DATE NOT NULL, family_id INT NOT NULL, note VARCHAR(200) NOT NULL,
@@ -194,6 +198,7 @@ const COLUMNS = [
   ['families', 'end_sound', 'MEDIUMBLOB NULL'],          // som escolhido pela família para o fim do tempo de tela
   ['families', 'end_sound_name', 'VARCHAR(100) NULL'],
   ['families', 'end_sound_type', 'VARCHAR(40) NULL'],
+  ['tasks', 'photo_req', 'TINYINT NOT NULL DEFAULT 0'],          // a criança precisa tirar foto para concluir
   ['families', 'time_by_coins', 'TINYINT NOT NULL DEFAULT 0'], // tempo das recompensas repartido pelas moedas de cada tarefa (0 = partes iguais)
   ['pc_links', 'ask', "VARCHAR(4) NOT NULL DEFAULT 'ask'"],    // ask = pergunta quem vai usar | kid = sempre o filho do computador | off = não pergunta e não conta
   ['families', 'time_needs_ok', 'TINYINT NOT NULL DEFAULT 1'], // minutos de tela só valem depois que os pais aprovam a missão

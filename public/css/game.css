@@ -1559,3 +1559,23 @@ html:has(.admin) .tasks-box #tl .item{padding:9px 10px 9px 6px;gap:8px}
 .pc-free b { display: block; }
 .pc-free small { color: var(--ink-soft); }
 .pc-free .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* foto da missão: câmera na tela e fotos para os pais */
+.cam-bg{position:fixed;inset:0;z-index:90;background:rgba(10,12,30,.92);display:flex;align-items:center;justify-content:center;padding:16px}
+.cam-card{width:min(560px,100%);display:flex;flex-direction:column;gap:12px;color:#fff;text-align:center}
+.cam-t{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:1.15rem;margin:0}
+.cam-t img{width:28px;height:28px}
+.cam-view{border-radius:18px;overflow:hidden;background:#000;aspect-ratio:3/4;max-height:62vh;display:flex;align-items:center;justify-content:center}
+.cam-view video,.cam-view>img{width:100%;height:100%;object-fit:contain}
+.cam-msg{margin:0;opacity:.85}
+.cam-btns{display:flex;gap:10px;justify-content:center}
+.cam-btns .btn{flex:1;max-width:240px;gap:8px}
+.cam-btns .btn img{width:22px;height:22px}
+.pend-photo{border:0;padding:0;background:none;cursor:pointer;flex:none;margin-right:6px}
+.pend-photo img,.photo-cell img{display:block;object-fit:cover;border-radius:10px;background:#0002}
+.pend-photo img{width:56px;height:56px}
+.photos-today{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.photo-cell{border:0;padding:0;background:none;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.photo-cell img{width:100%;aspect-ratio:1;margin-bottom:4px}
+.photo-cell span{font-size:.85rem;opacity:.8}
+.photo-big{display:block;width:100%;max-height:70vh;object-fit:contain;border-radius:14px;background:#000}

@@ -116,10 +116,12 @@ router.get('/kids/:id/home', async (req, res) => {
   const asks = tasks.filter(t => t.note_ask).map(t => t.id);
   const [nts] = asks.length ? await pool.query("SELECT task_id, note, DATE_FORMAT(day,'%Y-%m-%d') day FROM task_notes WHERE kid_id=? AND task_id IN (?) ORDER BY day", [kid.id, asks]) : [[]];
   const notes = Object.fromEntries(nts.map(n => [n.task_id, { note: n.note, day: n.day }])); // a mais recente fica por último
+  const [phs] = await pool.query('SELECT task_id FROM task_photos WHERE kid_id=? AND day=?', [kid.id, day]);
+  const photos = new Set(phs.map(p => p.task_id));
   const list = tasks.map(t => ({
     id: t.id, title: t.title, icon: t.icon, description: t.description, type: t.type,
     time: t.time, until: t.until || null, late: t.type === 'one_off' && !t.repeat_weekly && t.date < day, coins: kid.adult ? 0 : t.coins, status: st[t.id] || 'todo', rewards: sh[t.id] || [], timer: tmr[t.id] || null, mine: t.kid_made === kid.id,
-    note_ask: t.note_ask || null, note: notes[t.id] || null,
+    note_ask: t.note_ask || null, note: notes[t.id] || null, photo_req: !kid.adult && !!t.photo_req, photo: photos.has(t.id),
   }));
 
   // Tempo de tela de hoje (não acumula)
@@ -366,9 +368,24 @@ router.post('/kids/:id/complete', async (req, res) => {
   const day = today();
   const task = (await dayTasks(req.fid, kid.id, day)).find(t => t.id === +req.body.task_id);
   if (!task) return res.status(400).json({ error: 'Tarefa não disponível hoje' });
+  if (task.photo_req && !kid.adult && !(await pool.query('SELECT 1 x FROM task_photos WHERE kid_id=? AND task_id=? AND day=?', [kid.id, task.id, day]))[0].length)
+    return res.status(400).json({ error: 'Tire a foto da missão para concluir' });
   await completeTask(req, kid, task, day);
   res.json({ ok: true });
 });
+
+// Foto da missão de hoje (o app só deixa tirar pela câmera). Fica até a meia-noite para os pais conferirem.
+router.post('/kids/:id/tasks/:taskId/photo', require('express').raw({ type: 'image/jpeg', limit: '900kb' }), async (req, res) => {
+  const kid = await ownKid(req, res); if (!kid) return;
+  const day = today(), task = (await dayTasks(req.fid, kid.id, day)).find(t => t.id === +req.params.taskId);
+  if (!task?.photo_req) return res.status(404).json({ error: 'Missão não encontrada' });
+  const img = req.body;
+  if (!Buffer.isBuffer(img) || img.length < 1000 || img[0] !== 0xFF || img[1] !== 0xD8) return res.status(400).json({ error: 'Foto inválida. Tire outra.' });
+  await pool.query('INSERT INTO task_photos (kid_id,task_id,day,family_id,img) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE img=VALUES(img), created_at=NOW()', [kid.id, task.id, day, req.fid, img]);
+  res.json({ ok: true });
+});
+// à meia-noite as fotos do dia saem (confere a cada hora)
+setInterval(() => pool.query('DELETE FROM task_photos WHERE day<?', [today()]).catch(() => {}), 3600e3).unref();
 
 // Anotação da missão de hoje (ex.: livro, capítulo e página). Vazia apaga a de hoje.
 router.post('/kids/:id/tasks/:taskId/note', async (req, res) => {
