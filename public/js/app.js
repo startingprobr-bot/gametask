@@ -755,19 +755,22 @@ function takePhoto(title) {
   return new Promise((resolve) => {
     const bg = document.createElement('div'); bg.className = 'cam-bg'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-label', 'Foto: ' + title);
     // poster vazio: sem ele o Android mostra um ▶ cinza até a câmera ligar
-    bg.innerHTML = `<div class="cam-card"><p class="cam-t">${im('camera')}${esc(title)}</p><div class="cam-view"><video playsinline muted autoplay poster="data:image/gif;base64,R0lGODlhAQABAAAAACw="></video><span class="cam-dots" aria-hidden="true"></span></div>
-      <p class="cam-msg" aria-live="polite">Abrindo a câmera…</p><div class="cam-btns"></div></div>`;
+    // título dentro da própria imagem; texto só quando dá erro
+    bg.innerHTML = `<div class="cam-card"><div class="cam-view"><video playsinline muted autoplay poster="data:image/gif;base64,R0lGODlhAQABAAAAACw="></video><span class="cam-dots" aria-hidden="true"></span>
+      <p class="cam-t">${esc(title)}<span class="cam-n"></span></p></div><p class="cam-msg" aria-live="polite"></p><div class="cam-btns"></div></div>`;
     document.body.append(bg);
     const v = $('video', bg), view = $('.cam-view', bg), msg = $('.cam-msg', bg), btns = $('.cam-btns', bg);
     let stream = null, cur = null, kept = []; // cur = foto na tela {cv, blob}; kept = foto(s) já guardada(s)
     const show = () => {
       $('canvas', view)?.remove(); v.hidden = !!cur;
       if (cur) view.append(cur.cv);
-      if (stream) msg.textContent = cur ? (kept.length ? 'Segunda foto. Ficou boa?' : 'Ficou boa?') : kept.length ? 'Agora a segunda foto' : 'Mostre a missão feita';
-      // botões redondos com ícone (para quem ainda não lê) e o nome pequeno embaixo
-      const rb = (c, cls, ico, txt, off) => `<button type="button" class="cam-b ${cls}" data-c="${c}" aria-label="${txt}" ${off ? 'disabled' : ''}><span class="cam-i">${ico}</span><small>${txt}</small></button>`;
-      btns.innerHTML = cur ? rb('again', 'no', '↺', 'De novo') + (kept.length ? '' : rb('more', 'more', '+' + im('camera'), 'Mais uma')) + rb('use', 'ok', im('check'), kept.length ? 'Enviar as 2' : 'Enviar')
-        : rb('x', 'no', kept.length ? im('check') : '✕', kept.length ? 'Só uma' : 'Fechar') + rb('shot', 'shot', im('camera'), 'Tirar foto', !stream) + '<span class="cam-b"></span>';
+      $('.cam-n', view).textContent = kept.length ? ' · 2' : '';
+      // só ícones (para quem ainda não lê); o nome fica no aria-label para leitor de tela
+      const rb = (c, cls, ico, txt, off) => `<button type="button" class="cam-b ${cls}" data-c="${c}" aria-label="${txt}" ${off ? 'disabled' : ''}>${ico}</button>`;
+      const sv = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+      const X = sv('M6 6l12 12M18 6L6 18'), OK = sv('M5 12.5l4.5 4.5L19 7.5'), AG = sv('M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5'), PL = sv('M12 5v14M5 12h14');
+      btns.innerHTML = cur ? rb('again', 'sm', AG, 'Tirar de novo') + rb('use', 'ok', OK, kept.length ? 'Enviar as 2 fotos' : 'Enviar') + (kept.length ? '<span></span>' : rb('more', 'sm', PL, 'Mais uma foto'))
+        : rb('x', 'sm', kept.length ? OK : X, kept.length ? 'Enviar só uma foto' : 'Fechar') + rb('shot', 'shot', '', 'Tirar foto', !stream) + '<span></span>';
     };
     const close = (r) => { stream?.getTracks().forEach(t => t.stop()); bg.remove(); resolve(r); };
     const frame = async () => {
