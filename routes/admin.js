@@ -441,7 +441,7 @@ router.get('/photos', wrap(async (req, res) => {
 router.get('/photos/:kid(\\d+)/:task(\\d+)', wrap(async (req, res) => {
   const [[p]] = await pool.query(`SELECT ${req.query.n === '2' ? 'img2' : 'img'} img FROM task_photos WHERE family_id=? AND kid_id=? AND task_id=? AND day=?`, [req.fid, +req.params.kid, +req.params.task, today()]);
   if (!p?.img) return res.status(404).json({ error: 'Foto não encontrada (as fotos são apagadas à meia-noite)' });
-  res.set('Cache-Control', 'private, no-store').type('image/jpeg').send(p.img);
+  res.set('Cache-Control', 'private, no-store').json({ src: 'data:image/jpeg;base64,' + p.img.toString('base64') }); // JSON: o app Android estraga resposta binária
 }));
 
 // ---------- Carteira ----------

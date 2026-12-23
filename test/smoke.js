@@ -532,7 +532,7 @@ const step = (m) => console.log('✔', m);
     step('anotação da missão: livro e página');
     // foto da missão: sem foto não conclui; a foto fica para os pais até a meia-noite; recusada, sai
     const fo = (await ok('POST', '/api/admin/tasks', { title: 'Arrumar a cama', type: 'daily', all_kids: 0, kid_ids: [eva], photo_req: true })).id;
-    const putPhoto = (kid, buf, n = 1) => fetch(BASE + `/api/kids/${kid}/tasks/${fo}/photo?n=${n}`, { method: 'POST', headers: { 'content-type': 'image/jpeg', cookie }, body: buf }).then(r => r.status);
+    const putPhoto = (kid, buf, n = 1) => fetch(BASE + `/api/kids/${kid}/tasks/${fo}/photo?n=${n}`, { method: 'POST', headers: { 'content-type': 'text/plain', cookie }, body: buf.toString('base64') }).then(r => r.status);
     assert.equal((await api('POST', `/api/kids/${eva}/complete`, { task_id: fo })).status, 400);
     assert.equal(await putPhoto(eva, Buffer.alloc(3000, 7)), 400);                 // não é JPEG
     assert.equal(await putPhoto(ber, Buffer.from([0xFF, 0xD8, ...Array(2000).fill(1)])), 404); // não é missão dele
@@ -547,9 +547,8 @@ const step = (m) => console.log('✔', m);
     const fp = (await ok('GET', '/api/admin/pending')).find(p => p.title === 'Arrumar a cama');
     if (fp) assert.equal(fp.photo, 2);
     assert.ok((await ok('GET', '/api/admin/photos')).some(p => p.task_id === fo && p.kid === 'Eva'));
-    const pimg = await fetch(BASE + `/api/admin/photos/${eva}/${fo}`, { headers: { cookie } });
-    assert.equal(pimg.headers.get('content-type'), 'image/jpeg'); assert.ok(Buffer.from(await pimg.arrayBuffer()).equals(jpg));
-    assert.ok(Buffer.from(await (await fetch(BASE + `/api/admin/photos/${eva}/${fo}?n=2`, { headers: { cookie } })).arrayBuffer()).equals(jpg2));
+    const src = async (n) => Buffer.from((await ok('GET', `/api/admin/photos/${eva}/${fo}?n=${n}`)).src.split(',')[1], 'base64');
+    assert.ok((await src(1)).equals(jpg)); assert.ok((await src(2)).equals(jpg2));
     assert.ok((await ok('GET', '/api/admin/photos')).find(p => p.task_id === fo).two);
     if (fp) { await ok('POST', '/api/admin/reject', { ids: [fp.id] }); assert.equal((await fetch(BASE + `/api/admin/photos/${eva}/${fo}`, { headers: { cookie } })).status, 404); }
     await ok('DELETE', '/api/admin/tasks/' + fo);
@@ -663,7 +662,7 @@ const step = (m) => console.log('✔', m);
     step('ligação cancelada por quem ligou para de tocar');
     // o site precisa poder usar o microfone (ligação) e nada de câmera/localização
     const pp = (await fetch(BASE + '/app')).headers.get('permissions-policy') || '';
-    assert.ok(/microphone=\(self\)/.test(pp) && /camera=\(\)/.test(pp), 'Permissions-Policy: ' + pp);
+    assert.ok(/microphone=\(self\)/.test(pp) && /camera=\(self\)/.test(pp), 'Permissions-Policy: ' + pp);
     step('cabeçalho permite o microfone só para o próprio site');
     // PIN da criança no cronômetro e doação de minutos entre irmãos
     const today0 = new Date().toLocaleDateString('sv');

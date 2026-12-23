@@ -375,11 +375,12 @@ router.post('/kids/:id/complete', async (req, res) => {
 });
 
 // Foto da missão de hoje (o app só deixa tirar pela câmera). Fica até a meia-noite para os pais conferirem.
-router.post('/kids/:id/tasks/:taskId/photo', require('express').raw({ type: 'image/jpeg', limit: '900kb' }), async (req, res) => {
+// Chega em base64 (texto): o app Android (CapacitorHttp) estraga corpo binário no caminho.
+router.post('/kids/:id/tasks/:taskId/photo', require('express').text({ type: 'text/plain', limit: '1300kb' }), async (req, res) => {
   const kid = await ownKid(req, res); if (!kid) return;
   const day = today(), task = (await dayTasks(req.fid, kid.id, day)).find(t => t.id === +req.params.taskId);
   if (!task?.photo_req) return res.status(404).json({ error: 'Missão não encontrada' });
-  const img = req.body;
+  const img = typeof req.body === 'string' ? Buffer.from(req.body, 'base64') : null;
   if (!Buffer.isBuffer(img) || img.length < 1000 || img[0] !== 0xFF || img[1] !== 0xD8) return res.status(400).json({ error: 'Foto inválida. Tire outra.' });
   if (req.query.n === '2') { // segunda foto: vai junto com a primeira
     const [r] = await pool.query('UPDATE task_photos SET img2=? WHERE kid_id=? AND task_id=? AND day=?', [img, kid.id, task.id, day]);

@@ -754,7 +754,8 @@ async function rewardMapPicker() {
 function takePhoto(title) {
   return new Promise((resolve) => {
     const bg = document.createElement('div'); bg.className = 'cam-bg'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-label', 'Foto: ' + title);
-    bg.innerHTML = `<div class="cam-card"><p class="cam-t">${im('camera')}${esc(title)}</p><div class="cam-view"><video playsinline muted autoplay></video></div>
+    // poster vazio: sem ele o Android mostra um ▶ cinza até a câmera ligar
+    bg.innerHTML = `<div class="cam-card"><p class="cam-t">${im('camera')}${esc(title)}</p><div class="cam-view"><video playsinline muted autoplay poster="data:image/gif;base64,R0lGODlhAQABAAAAACw="></video><span class="cam-dots" aria-hidden="true"></span></div>
       <p class="cam-msg" aria-live="polite">Abrindo a câmera…</p><div class="cam-btns"></div></div>`;
     document.body.append(bg);
     const v = $('video', bg), view = $('.cam-view', bg), msg = $('.cam-msg', bg), btns = $('.cam-btns', bg);
@@ -762,10 +763,11 @@ function takePhoto(title) {
     const show = () => {
       $('canvas', view)?.remove(); v.hidden = !!cur;
       if (cur) view.append(cur.cv);
-      if (stream) msg.textContent = cur ? (kept.length ? 'Segunda foto. Ficou boa?' : 'Ficou boa?') : kept.length ? 'Agora a segunda foto' : 'Mostre a missão feita e toque em Tirar foto';
-      btns.innerHTML = cur ? `<button type="button" class="btn ghost" data-c="again">Tirar de novo</button><button type="button" class="btn green" data-c="use">${kept.length ? 'Usar as 2 fotos' : 'Usar foto'}</button>`
-          + (kept.length ? '' : '<button type="button" class="link cam-more" data-c="more">+ mais uma foto</button>')
-        : `<button type="button" class="btn ghost" data-c="x">${kept.length ? 'Só uma foto' : 'Cancelar'}</button><button type="button" class="btn green" data-c="shot" ${stream ? '' : 'disabled'}>${im('camera')}Tirar foto</button>`;
+      if (stream) msg.textContent = cur ? (kept.length ? 'Segunda foto. Ficou boa?' : 'Ficou boa?') : kept.length ? 'Agora a segunda foto' : 'Mostre a missão feita';
+      // botões redondos com ícone (para quem ainda não lê) e o nome pequeno embaixo
+      const rb = (c, cls, ico, txt, off) => `<button type="button" class="cam-b ${cls}" data-c="${c}" aria-label="${txt}" ${off ? 'disabled' : ''}><span class="cam-i">${ico}</span><small>${txt}</small></button>`;
+      btns.innerHTML = cur ? rb('again', 'no', '↺', 'De novo') + (kept.length ? '' : rb('more', 'more', '+' + im('camera'), 'Mais uma')) + rb('use', 'ok', im('check'), kept.length ? 'Enviar as 2' : 'Enviar')
+        : rb('x', 'no', kept.length ? im('check') : '✕', kept.length ? 'Só uma' : 'Fechar') + rb('shot', 'shot', im('camera'), 'Tirar foto', !stream) + '<span class="cam-b"></span>';
     };
     const close = (r) => { stream?.getTracks().forEach(t => t.stop()); bg.remove(); resolve(r); };
     const frame = async () => {
@@ -791,23 +793,21 @@ function takePhoto(title) {
     };
     show();
     (navigator.mediaDevices?.getUserMedia ? navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }) : Promise.reject(new Error('sem câmera')))
-      .then(s => { if (!bg.isConnected) return s.getTracks().forEach(t => t.stop()); stream = s; v.srcObject = s; v.play().catch(() => {}); show(); })
+      .then(s => { if (!bg.isConnected) return s.getTracks().forEach(t => t.stop()); stream = s; v.srcObject = s; v.onplaying = () => view.classList.add('on'); v.play().catch(() => {}); show(); })
       .catch(() => { msg.textContent = 'Não deu para abrir a câmera. Permita a câmera para o GameTask e tente de novo.'; });
   });
 }
 // envia a(s) foto(s): a primeira troca as de antes, a segunda vem junto
 async function sendPhoto(kidId, taskId, blobs) {
   for (const [i, blob] of blobs.entries()) {
-    const r = await fetch(`/api/kids/${kidId}/tasks/${taskId}/photo?n=${i + 1}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob }).catch(() => null);
+    const b64 = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => ok(''); fr.readAsDataURL(blob); });
+    // texto base64: o app Android (CapacitorHttp) estraga corpo binário (era o "Foto inválida")
+    const r = await fetch(`/api/kids/${kidId}/tasks/${taskId}/photo?n=${i + 1}`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: b64 }).catch(() => null);
     if (!r?.ok) throw new Error((r && (await r.json().catch(() => null))?.error) || 'Não deu para enviar a foto. Confira a internet e tente de novo.');
   }
 }
-// Foto guardada no servidor (pais): vira um endereço data: para o <img> (funciona também no app Android)
-async function photoUrl(kidId, taskId, n = 1) {
-  const r = await fetch(`/api/admin/photos/${kidId}/${taskId}?n=${n}`); if (!r.ok) return '';
-  const blob = new Blob([await r.arrayBuffer()], { type: 'image/jpeg' });
-  return new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(''); fr.readAsDataURL(blob); }); // data: (o blob: falhou em alguns Android)
-}
+// Foto guardada no servidor (pais): já vem como endereço data: para o <img>
+const photoUrl = (kidId, taskId, n = 1) => api('GET', `/admin/photos/${kidId}/${taskId}?n=${n}`).then(r => r.src || '');
 const photoBig = (src, title) => { const bg = sheet(title, `<img class="photo-big" src="${src}" alt="Foto: ${esc(title)}">`, null, { saveLabel: '' }); const sv = bg.querySelector('.actions .btn:not([data-x])'); if (sv) sv.hidden = true; };
 
 // ---------- Ligação da família (voz entre os aparelhos com o app) ----------
