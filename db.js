@@ -198,6 +198,7 @@ const COLUMNS = [
   ['families', 'end_sound', 'MEDIUMBLOB NULL'],          // som escolhido pela família para o fim do tempo de tela
   ['families', 'end_sound_name', 'VARCHAR(100) NULL'],
   ['families', 'end_sound_type', 'VARCHAR(40) NULL'],
+  ['task_photos', 'img2', 'MEDIUMBLOB NULL'],                  // segunda foto da missão (opcional)
   ['tasks', 'photo_req', 'TINYINT NOT NULL DEFAULT 0'],          // a criança precisa tirar foto para concluir
   ['families', 'time_by_coins', 'TINYINT NOT NULL DEFAULT 0'], // tempo das recompensas repartido pelas moedas de cada tarefa (0 = partes iguais)
   ['pc_links', 'ask', "VARCHAR(4) NOT NULL DEFAULT 'ask'"],    // ask = pergunta quem vai usar | kid = sempre o filho do computador | off = não pergunta e não conta

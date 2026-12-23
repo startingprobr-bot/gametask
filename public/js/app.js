@@ -749,51 +749,64 @@ async function rewardMapPicker() {
 }
 
 // ---------- Foto da missão: só pela câmera (sem galeria) ----------
-// Mostra a câmera na própria tela, tira a foto e reduz para no máximo 1000 px. Devolve o JPEG ou null (cancelou).
+// Mostra a câmera na própria tela e tira até 2 fotos (reduzidas para no máximo 1000 px). Devolve [JPEG, JPEG?] ou null (cancelou).
+// A imagem vem da própria câmera (ImageCapture): em alguns Android copiar o <video> sai tudo preto.
 function takePhoto(title) {
   return new Promise((resolve) => {
     const bg = document.createElement('div'); bg.className = 'cam-bg'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-label', 'Foto: ' + title);
-    bg.innerHTML = `<div class="cam-card"><p class="cam-t">${im('camera')}${esc(title)}</p><div class="cam-view"><video playsinline muted autoplay></video><img alt="Foto tirada" hidden></div>
+    bg.innerHTML = `<div class="cam-card"><p class="cam-t">${im('camera')}${esc(title)}</p><div class="cam-view"><video playsinline muted autoplay></video></div>
       <p class="cam-msg" aria-live="polite">Abrindo a câmera…</p><div class="cam-btns"></div></div>`;
     document.body.append(bg);
-    const v = $('video', bg), img = $('img', bg), msg = $('.cam-msg', bg), btns = $('.cam-btns', bg);
-    let stream = null, blob = null;
-    const show = (taken) => {
-      v.hidden = taken; img.hidden = !taken;
-      if (stream) msg.textContent = taken ? 'Ficou boa?' : 'Mostre a missão feita e toque em Tirar foto';
-      btns.innerHTML = taken ? '<button type="button" class="btn ghost" data-c="again">Tirar de novo</button><button type="button" class="btn green" data-c="use">Usar foto</button>'
-        : `<button type="button" class="btn ghost" data-c="x">Cancelar</button><button type="button" class="btn green" data-c="shot" ${stream ? '' : 'disabled'}>${im('camera')}Tirar foto</button>`;
+    const v = $('video', bg), view = $('.cam-view', bg), msg = $('.cam-msg', bg), btns = $('.cam-btns', bg);
+    let stream = null, cur = null, kept = []; // cur = foto na tela {cv, blob}; kept = foto(s) já guardada(s)
+    const show = () => {
+      $('canvas', view)?.remove(); v.hidden = !!cur;
+      if (cur) view.append(cur.cv);
+      if (stream) msg.textContent = cur ? (kept.length ? 'Segunda foto. Ficou boa?' : 'Ficou boa?') : kept.length ? 'Agora a segunda foto' : 'Mostre a missão feita e toque em Tirar foto';
+      btns.innerHTML = cur ? `<button type="button" class="btn ghost" data-c="again">Tirar de novo</button><button type="button" class="btn green" data-c="use">${kept.length ? 'Usar as 2 fotos' : 'Usar foto'}</button>`
+          + (kept.length ? '' : '<button type="button" class="link cam-more" data-c="more">+ mais uma foto</button>')
+        : `<button type="button" class="btn ghost" data-c="x">${kept.length ? 'Só uma foto' : 'Cancelar'}</button><button type="button" class="btn green" data-c="shot" ${stream ? '' : 'disabled'}>${im('camera')}Tirar foto</button>`;
     };
-    const close = (r) => { stream?.getTracks().forEach(t => t.stop()); if (img.src) URL.revokeObjectURL(img.src); bg.remove(); resolve(r); };
+    const close = (r) => { stream?.getTracks().forEach(t => t.stop()); bg.remove(); resolve(r); };
+    const frame = async () => {
+      const tr = stream.getVideoTracks()[0];
+      if (window.ImageCapture && tr) { try { return await new ImageCapture(tr).grabFrame(); } catch {} }
+      return v;
+    };
     bg.onclick = async (e) => {
       const c = e.target.closest('[data-c]')?.dataset.c; if (!c) return;
       sfx.tap();
-      if (c === 'x') return close(null);
-      if (c === 'use') return close(blob);
-      if (c === 'again') return show(false);
-      if (!v.videoWidth) return;
-      const k = Math.min(1, 1000 / Math.max(v.videoWidth, v.videoHeight)), cv = document.createElement('canvas');
-      cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
-      cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
-      blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.7));
+      if (c === 'x') return close(kept.length ? kept : null);
+      if (c === 'use') return close([...kept, cur.blob]);
+      if (c === 'more') { kept.push(cur.blob); cur = null; return show(); }
+      if (c === 'again') { cur = null; return show(); }
+      const src = await frame(), w = src.videoWidth || src.width, h = src.videoHeight || src.height;
+      if (!w) return;
+      const k = Math.min(1, 1000 / Math.max(w, h)), cv = document.createElement('canvas');
+      cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+      const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.7));
       if (!blob) return;
-      if (img.src) URL.revokeObjectURL(img.src);
-      img.src = URL.createObjectURL(blob); show(true);
+      cur = { cv, blob }; show();
     };
-    show(false);
+    show();
     (navigator.mediaDevices?.getUserMedia ? navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }) : Promise.reject(new Error('sem câmera')))
-      .then(s => { if (!bg.isConnected) return s.getTracks().forEach(t => t.stop()); stream = s; v.srcObject = s; v.play().catch(() => {}); show(false); })
+      .then(s => { if (!bg.isConnected) return s.getTracks().forEach(t => t.stop()); stream = s; v.srcObject = s; v.play().catch(() => {}); show(); })
       .catch(() => { msg.textContent = 'Não deu para abrir a câmera. Permita a câmera para o GameTask e tente de novo.'; });
   });
 }
-async function sendPhoto(kidId, taskId, blob) {
-  const r = await fetch(`/api/kids/${kidId}/tasks/${taskId}/photo`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob }).catch(() => null);
-  if (!r?.ok) throw new Error((r && (await r.json().catch(() => null))?.error) || 'Não deu para enviar a foto. Confira a internet e tente de novo.');
+// envia a(s) foto(s): a primeira troca as de antes, a segunda vem junto
+async function sendPhoto(kidId, taskId, blobs) {
+  for (const [i, blob] of blobs.entries()) {
+    const r = await fetch(`/api/kids/${kidId}/tasks/${taskId}/photo?n=${i + 1}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob }).catch(() => null);
+    if (!r?.ok) throw new Error((r && (await r.json().catch(() => null))?.error) || 'Não deu para enviar a foto. Confira a internet e tente de novo.');
+  }
 }
-// Foto guardada no servidor (pais): vira um endereço local para o <img> (funciona também no app Android)
-async function photoUrl(kidId, taskId) {
-  const r = await fetch(`/api/admin/photos/${kidId}/${taskId}`); if (!r.ok) return '';
-  return URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'image/jpeg' }));
+// Foto guardada no servidor (pais): vira um endereço data: para o <img> (funciona também no app Android)
+async function photoUrl(kidId, taskId, n = 1) {
+  const r = await fetch(`/api/admin/photos/${kidId}/${taskId}?n=${n}`); if (!r.ok) return '';
+  const blob = new Blob([await r.arrayBuffer()], { type: 'image/jpeg' });
+  return new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(''); fr.readAsDataURL(blob); }); // data: (o blob: falhou em alguns Android)
 }
 const photoBig = (src, title) => { const bg = sheet(title, `<img class="photo-big" src="${src}" alt="Foto: ${esc(title)}">`, null, { saveLabel: '' }); const sv = bg.querySelector('.actions .btn:not([data-x])'); if (sv) sv.hidden = true; };
 
@@ -1802,7 +1815,7 @@ async function adminPending(pane, refresh) {
   for (const r of rows) { let g = groups.find(x => x.id === r.kid_id); if (!g) groups.push(g = { id: r.kid_id, name: r.kid, avatar: r.avatar, color: r.color, rows: [] }); g.rows.push(r); }
   const item = (r) => `<div class="item pend-item"><div class="ic">${im(r.icon)}</div><div class="grow"><div class="t">${esc(r.title)}</div>
       <div class="s">${dayName(String(r.day).slice(0, 10))}${r.coins > 0 ? ` · ${pl(r.coins, 'moeda', 'moedas')}` : ''}</div>${r.note ? `<div class="s pend-note">${im('pencil')}${esc(r.note)}</div>` : ''}</div>
-      ${r.photo ? `<button type="button" class="pend-photo" data-ph="${r.kid_id}/${r.task_id}" data-pt="${esc(r.title)}" aria-label="Ver a foto: ${esc(r.title)}"><img alt=""></button>` : ''}
+      ${[1, 2].filter(n => n <= (+r.photo || 0)).map(n => `<button type="button" class="pend-photo" data-ph="${r.kid_id}/${r.task_id}/${n}" data-pt="${esc(r.title)}" aria-label="Ver a foto ${n}: ${esc(r.title)}"><img alt=""></button>`).join('')}
       <div class="btns"><button class="btn ghost sm icon-only no-btn" data-no="${r.id}" aria-label="Rejeitar ${esc(r.title)}" title="Rejeitar">${SVG.x}</button><button class="btn green sm icon-only ok-btn" data-ok="${r.id}" aria-label="Aprovar ${esc(r.title)}" title="Aprovar">${SVG.check}</button></div></div>`;
   pane.innerHTML = rows.length ? `${groups.length > 1 ? `<div class="pend-top"><span>${pl(rows.length, 'missão', 'missões')} de ${groups.length} filhos</span><button class="btn green sm" id="all">Aprovar todas</button></div>` : ''}
     ${groups.map(g => `<section class="box pend-kid" style="--c:${esc(g.color || '#2a6cf0')}"><div class="box-h"><div class="pend-who"><span class="kid-av" style="background:${esc(g.color || '#2a6cf0')}33">${im(g.avatar, '', 'fox')}</span><h2 class="d">${esc(g.name)}</h2><span class="cnt">${g.rows.length}</span></div>
@@ -1817,10 +1830,10 @@ async function adminPending(pane, refresh) {
   // fotos das missões de hoje: na aprovação e, depois de aprovadas, numa lista até a meia-noite
   const photos = await api('GET', '/admin/photos').catch(() => []);
   if (photos.length) pane.insertAdjacentHTML('beforeend', `<section class="box"><div class="box-h"><h2 class="d">Fotos de hoje</h2></div>
-    <p class="hint">Ficam aqui até a meia-noite e depois são apagadas.</p><div class="photos-today">${photos.map(p => `<button type="button" class="photo-cell" data-ph="${p.kid_id}/${p.task_id}" data-pt="${esc(p.title)} · ${esc(p.kid)}">
-      <img alt=""><span>${esc(p.kid)} · ${esc(p.title)}</span></button>`).join('')}</div></section>`);
+    <p class="hint">Ficam aqui até a meia-noite e depois são apagadas.</p><div class="photos-today">${photos.flatMap(p => [1, 2].filter(n => n === 1 || p.two).map(n => `<button type="button" class="photo-cell" data-ph="${p.kid_id}/${p.task_id}/${n}" data-pt="${esc(p.title)} · ${esc(p.kid)}">
+      <img alt=""><span>${esc(p.kid)} · ${esc(p.title)}${p.two ? ` (${n}/2)` : ''}</span></button>`)).join('')}</div></section>`);
   $$('[data-ph]', pane).forEach(async (b) => {
-    const [k, t] = b.dataset.ph.split('/'), src = await photoUrl(k, t).catch(() => '');
+    const [k, t, n] = b.dataset.ph.split('/'), src = await photoUrl(k, t, n).catch(() => '');
     if (!src) return b.remove();
     b.querySelector('img').src = src; b.onclick = () => { sfx.tap(); photoBig(src, b.dataset.pt); };
   });
@@ -2005,7 +2018,7 @@ async function adminTasks(pane, refresh) {
     <div class="field"><label for="tna">Pedir uma anotação (opcional)</label><input id="tna" name="note_ask" maxlength="80" value="${esc(t.note_ask || '')}" placeholder="Qual livro, capítulo e página?">
       <p class="hint">A criança responde ao concluir e, da próxima vez, vê o que anotou.</p></div>
     <label class="check"><input type="checkbox" name="photo_req" ${t.photo_req ? 'checked' : ''}>${im('camera')}Exige foto para concluir</label>
-    <p class="hint">A criança tira a foto na hora, pela câmera (não dá para escolher da galeria). Você vê ao aprovar. As fotos são apagadas à meia-noite.</p>
+    <p class="hint">A criança tira a foto na hora, pela câmera (não dá para escolher da galeria). Pode mandar até 2. Você vê ao aprovar. As fotos são apagadas à meia-noite.</p>
     <div class="field"><span class="lab">Quando</span>${seg('type', [['daily', 'Repete'], ['one_off', 'Dia marcado'], ['carry', 'Até fazer']], t.carry ? 'carry' : t.type)}
       <p class="hint" data-show="carry">Fica na lista todo dia até ser feita, como limpar o ventilador. Depois de feita, some.</p></div>
     <div class="field" data-show="daily"><span class="lab">Dias da semana</span><div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" name="wd" value="${i}" ${t.weekdays.includes(i) ? 'checked' : ''}><span title="${DAYN[i]}">${d}</span></label>`).join('')}</div></div>

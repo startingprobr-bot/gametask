@@ -381,7 +381,10 @@ router.post('/kids/:id/tasks/:taskId/photo', require('express').raw({ type: 'ima
   if (!task?.photo_req) return res.status(404).json({ error: 'Missão não encontrada' });
   const img = req.body;
   if (!Buffer.isBuffer(img) || img.length < 1000 || img[0] !== 0xFF || img[1] !== 0xD8) return res.status(400).json({ error: 'Foto inválida. Tire outra.' });
-  await pool.query('INSERT INTO task_photos (kid_id,task_id,day,family_id,img) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE img=VALUES(img), created_at=NOW()', [kid.id, task.id, day, req.fid, img]);
+  if (req.query.n === '2') { // segunda foto: vai junto com a primeira
+    const [r] = await pool.query('UPDATE task_photos SET img2=? WHERE kid_id=? AND task_id=? AND day=?', [img, kid.id, task.id, day]);
+    if (!r.affectedRows) return res.status(400).json({ error: 'Tire a primeira foto antes' });
+  } else await pool.query('INSERT INTO task_photos (kid_id,task_id,day,family_id,img) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE img=VALUES(img), img2=NULL, created_at=NOW()', [kid.id, task.id, day, req.fid, img]);
   res.json({ ok: true });
 });
 // à meia-noite as fotos do dia saem (confere a cada hora)

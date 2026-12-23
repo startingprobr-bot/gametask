@@ -412,7 +412,7 @@ router.delete('/rewards/:id', wrap(async (req, res) => {
 router.get('/pending', wrap(async (req, res) => {
   const [rows] = await pool.query(
     `SELECT c.id,c.day,c.created_at,c.task_id,t.title,t.icon,t.coins,k.id kid_id,k.name kid,k.avatar,k.color,
-       EXISTS(SELECT 1 FROM task_photos p WHERE p.kid_id=c.kid_id AND p.task_id=c.task_id AND p.day=c.day) photo,
+       (SELECT 1 + (p.img2 IS NOT NULL) FROM task_photos p WHERE p.kid_id=c.kid_id AND p.task_id=c.task_id AND p.day=c.day) photo,
        (SELECT n.note FROM task_notes n WHERE n.kid_id=c.kid_id AND n.task_id=c.task_id AND n.day=c.day) note FROM completions c
      JOIN tasks t ON t.id=c.task_id JOIN kids k ON k.id=c.kid_id
      WHERE c.family_id=? AND c.status='pending' ORDER BY k.sort,k.id,c.day,c.id`, [req.fid]);
@@ -434,13 +434,13 @@ router.post('/reject', wrap(async (req, res) => {
 // Fotos das missões de hoje (ficam até a meia-noite)
 router.get('/photos', wrap(async (req, res) => {
   await pool.query('DELETE FROM task_photos WHERE day<?', [today()]);
-  const [rows] = await pool.query(`SELECT p.kid_id,p.task_id,k.name kid,t.title,c.status FROM task_photos p JOIN kids k ON k.id=p.kid_id JOIN tasks t ON t.id=p.task_id
+  const [rows] = await pool.query(`SELECT p.kid_id,p.task_id,k.name kid,t.title,c.status,p.img2 IS NOT NULL two FROM task_photos p JOIN kids k ON k.id=p.kid_id JOIN tasks t ON t.id=p.task_id
     LEFT JOIN completions c ON c.kid_id=p.kid_id AND c.task_id=p.task_id AND c.day=p.day WHERE p.family_id=? AND p.day=? ORDER BY p.created_at DESC`, [req.fid, today()]);
   res.json(rows);
 }));
 router.get('/photos/:kid(\\d+)/:task(\\d+)', wrap(async (req, res) => {
-  const [[p]] = await pool.query('SELECT img FROM task_photos WHERE family_id=? AND kid_id=? AND task_id=? AND day=?', [req.fid, +req.params.kid, +req.params.task, today()]);
-  if (!p) return res.status(404).json({ error: 'Foto não encontrada (as fotos são apagadas à meia-noite)' });
+  const [[p]] = await pool.query(`SELECT ${req.query.n === '2' ? 'img2' : 'img'} img FROM task_photos WHERE family_id=? AND kid_id=? AND task_id=? AND day=?`, [req.fid, +req.params.kid, +req.params.task, today()]);
+  if (!p?.img) return res.status(404).json({ error: 'Foto não encontrada (as fotos são apagadas à meia-noite)' });
   res.set('Cache-Control', 'private, no-store').type('image/jpeg').send(p.img);
 }));
 
