@@ -29,9 +29,22 @@ router.post('/kids/:id(\\d+)/snap', wrap(async (req, res) => {
   const [r] = await pool.query('INSERT INTO snaps (family_id,kid_id,at) VALUES (?,?,?)', [req.fid, k.id, Date.now()]);
   res.json({ id: r.insertId });
 }));
+// pedido para um aparelho (o que os pais sabem com quem está), não para um filho
+router.post('/devices/:id(\\d+)/snap', wrap(async (req, res) => {
+  const [[d]] = await pool.query('SELECT id FROM fcm_tokens WHERE id=? AND family_id=?', [+req.params.id, req.fid]);
+  if (!d) return res.status(404).json({ error: 'Aparelho não encontrado' });
+  const now = require('./kid').devicesNow(req.fid).find(x => x.id === d.id);
+  const [r] = await pool.query('INSERT INTO snaps (family_id,kid_id,dev_id,at) VALUES (?,?,?,?)', [req.fid, now?.kid || 0, d.id, Date.now()]);
+  res.json({ id: r.insertId });
+}));
+// aparelhos que conferiram desde que o servidor ligou: com quem está logado, o que está aberto, se é adulto
+router.get('/devices-now', wrap(async (req, res) => {
+  res.json(require('./kid').devicesNow(req.fid).sort((a, b) => b.at - a.at).map(({ fid, ...d }) => d));
+}));
 router.get('/snaps', wrap(async (req, res) => {
+  const by = req.query.dev ? 'dev_id' : 'kid_id';
   const [rows] = await pool.query(`SELECT id, at, shot IS NOT NULL shot, face IS NOT NULL face FROM snaps
-    WHERE family_id=? AND kid_id=? AND at>? ORDER BY at DESC LIMIT 40`, [req.fid, +req.query.kid, Date.now() - 7 * 86400e3]);
+    WHERE family_id=? AND ${by}=? AND at>? ORDER BY at DESC LIMIT 40`, [req.fid, +(req.query.dev || req.query.kid), Date.now() - 7 * 86400e3]);
   res.json(rows.map(r => ({ ...r, shot: !!r.shot, face: !!r.face })));
 }));
 router.get('/snaps/:id(\\d+)/:k(shot|face)', wrap(async (req, res) => {

@@ -200,6 +200,13 @@ public class BlockService extends Service {
                 c = (java.net.HttpURLConnection) new java.net.URL(BASE + "/api/kids/" + kid + "/screen" + q).openConnection();
                 c.setConnectTimeout(6000); c.setReadTimeout(8000);
                 c.setRequestProperty("Cookie", cookie);
+                // qual aparelho é este (o mesmo token de "Aparelhos e alarmes"), para os pais verem "Esther no Tablet"
+                String dev = BlockStore.prefs(ctx).getString("fcm", "");
+                if (dev.isEmpty()) try {
+                    dev = com.google.android.gms.tasks.Tasks.await(com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken(), 5, java.util.concurrent.TimeUnit.SECONDS);
+                    BlockStore.prefs(ctx).edit().putString("fcm", dev).apply();
+                } catch (Exception ignored) { dev = ""; }
+                if (dev != null && !dev.isEmpty()) c.setRequestProperty("x-gt-dev", dev);
                 if (c.getResponseCode() != 200) return;
                 java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
                 try (java.io.InputStream in = c.getInputStream()) { byte[] b = new byte[2048]; int n; while ((n = in.read(b)) > 0) bo.write(b, 0, n); }
@@ -300,7 +307,8 @@ public class BlockService extends Service {
             android.content.pm.ResolveInfo home = pm.resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
             if (home != null && current.equals(home.activityInfo.packageName)) return "";
             String label = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(current, 0)));
-            return "?app=" + java.net.URLEncoder.encode(label, "UTF-8") + "&g=" + BlockStore.groups(this).optString(current, "");
+            // app liberado pelo PIN do responsável: quem está usando é um adulto, não a criança
+            return "?app=" + java.net.URLEncoder.encode(label, "UTF-8") + "&g=" + BlockStore.groups(this).optString(current, "") + (BlockStore.isUnlocked(this, current) ? "&adult=1" : "");
         } catch (Exception e) { return ""; }
     }
 

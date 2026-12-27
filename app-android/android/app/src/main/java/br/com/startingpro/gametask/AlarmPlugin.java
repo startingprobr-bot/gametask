@@ -78,6 +78,7 @@ public class AlarmPlugin extends Plugin {
         try {
             com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken().addOnCompleteListener(t -> {
                 if (!t.isSuccessful() || t.getResult() == null) { call.reject("Sem token do Firebase"); return; }
+                BlockStore.prefs(getContext()).edit().putString("fcm", t.getResult()).apply(); // o vigia se identifica com ele (qual aparelho)
                 JSObject r = new JSObject(); r.put("token", t.getResult()); call.resolve(r);
             });
         } catch (Exception e) { call.reject("Firebase indisponível"); }

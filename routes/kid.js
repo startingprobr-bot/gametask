@@ -23,7 +23,16 @@ const usingNow = new Map();
 const usingOf = (id) => { const u = usingNow.get(id); return u && Date.now() - u.at < 20000 ? { app: u.app, g: u.g } : null; };
 // Última conferência do GameTask no celular da criança (a cada ~6 s): mostra se está "online" e grava o histórico de apps
 const seenNow = new Map(), logNow = new Map();
-const devOf = (id) => { const at = seenNow.get(id); return at ? { on: Date.now() - at < 60000, at } : null; };
+// Cada aparelho com o app (fcm_tokens.id): quem está logado nele, o app aberto e se é um adulto usando (app liberado pelo PIN)
+// shortcut: só na memória deste processo (zera ao reiniciar); se rodar em mais de uma instância, guardar no banco
+const devNow = new Map();
+const devicesNow = (fid) => [...devNow.entries()].filter(([, d]) => d.fid === fid).map(([id, d]) => ({ id, ...d, on: Date.now() - d.at < 60000 }));
+// a criança está "online" se algum aparelho logado nela conferiu no último minuto e não é um adulto usando
+const devOf = (id) => {
+  const ds = [...devNow.values()].filter(d => d.kid === id);
+  if (ds.length) { const on = ds.filter(d => !d.adult && Date.now() - d.at < 60000); return { on: !!on.length, at: Math.max(...ds.map(d => d.at)), where: on.map(d => d.label) }; }
+  const at = seenNow.get(id); return at ? { on: Date.now() - at < 60000, at, where: [] } : null; // app antigo, sem dizer o aparelho
+};
 async function logApp(fid, kidId, app, g) {
   const now = Date.now(), prev = seenNow.get(kidId); seenNow.set(kidId, now);
   // mais de 3 min sem conferir: tablet desligado, sem internet ou o GameTask parado
@@ -263,14 +272,18 @@ router.get('/sound/end', async (req, res) => {
 router.get('/kids/:id/screen', async (req, res) => {
   const kid = await ownKid(req, res); if (!kid) return;
   // o celular da criança conta qual app está na tela (aparece no card dela)
-  let app = String(req.query.app || '').trim().slice(0, 60); const g = String(req.query.g || '');
+  let app = String(req.query.app || '').trim().slice(0, 60); const g = String(req.query.g || ''), adult = req.query.adult === '1';
   if (/tela inicial|launcher|one ui home|p[aá]gina inicial/i.test(app)) app = ''; // tela inicial do aparelho não é uso
+  const tok = req.get('x-gt-dev') || '';
+  const [[dv]] = tok ? await pool.query('SELECT id,label FROM fcm_tokens WHERE token=? AND family_id=?', [tok, req.fid]) : [[null]];
+  if (dv) devNow.set(dv.id, { fid: req.fid, kid: kid.id, kidName: kid.name, label: dv.label || 'Aparelho', app, g: ['game', 'video'].includes(g) ? g : '', adult, at: Date.now() });
+  if (adult) app = ''; // adulto usando (liberou com o PIN): não é uso da criança
   if (app) usingNow.set(kid.id, { app, g: ['game', 'video'].includes(g) ? g : '', at: Date.now() }); else usingNow.delete(kid.id);
   await logApp(req.fid, kid.id, app, ['game', 'video'].includes(g) ? g : '').catch(() => {});
   const running = kid.locked ? [] : (await kidTime(req.fid, kid)).filter(t => t.run !== null)
     .map(t => ({ reward_id: t.id, secs: Math.max(0, Math.floor(t.left * 60 - t.run)) }));
   // pedido "Ver agora" dos pais ainda sem imagem (até 2 min): o celular tira o print e a foto e envia
-  const [[sn]] = await pool.query('SELECT id FROM snaps WHERE kid_id=? AND at>? AND shot IS NULL AND face IS NULL ORDER BY id DESC LIMIT 1', [kid.id, Date.now() - 120e3]);
+  const [[sn]] = await pool.query(`SELECT id FROM snaps WHERE ${dv ? 'dev_id=?' : 'kid_id=? AND dev_id IS NULL'} AND at>? AND shot IS NULL AND face IS NULL ORDER BY id DESC LIMIT 1`, [dv ? dv.id : kid.id, Date.now() - 120e3]);
   res.json({ locked: kid.locked, running, snap: sn?.id || 0 });
 });
 // imagem do "Ver agora": k=shot (print da tela) ou k=face (câmera da frente), JPEG em base64
@@ -279,7 +292,7 @@ router.post('/kids/:id/snap/:sid', require('express').text({ type: 'text/plain',
   const img = typeof req.body === 'string' ? Buffer.from(req.body, 'base64') : null;
   if (!img || img.length < 1000 || img[0] !== 0xFF || img[1] !== 0xD8) return res.status(400).json({ error: 'Imagem inválida' });
   const col = req.query.k === 'face' ? 'face' : 'shot';
-  const [r] = await pool.query(`UPDATE snaps SET ${col}=? WHERE id=? AND kid_id=? AND at>?`, [img, +req.params.sid, kid.id, Date.now() - 600e3]);
+  const [r] = await pool.query(`UPDATE snaps SET ${col}=? WHERE id=? AND family_id=? AND at>?`, [img, +req.params.sid, req.fid, Date.now() - 600e3]);
   if (!r.affectedRows) return res.status(404).json({ error: 'Pedido não encontrado' });
   res.json({ ok: true });
 });
@@ -622,4 +635,5 @@ module.exports.spinFix = spinFix;
 module.exports.stopRun = stopRun;
 module.exports.fixItems = fixItems;
 module.exports.devOf = devOf;
+module.exports.devicesNow = devicesNow;
 module.exports.usingOf = usingOf;

@@ -717,6 +717,22 @@ const step = (m) => console.log('✔', m);
     assert.equal((await ok('GET', '/api/admin/kids')).find(k => k.id === eva).dev.on, true);
     assert.ok(Array.isArray((await ok('GET', `/api/admin/apps?kid=${eva}`)).events));
     assert.equal((await api('GET', '/api/admin/apps?kid=9999')).status, 404);
+    // aparelho identificado: "Eva no Tablet"; adulto liberou com o PIN: não conta para a criança; "Ver agora" por aparelho
+    const devTok = 'tokenTablet_' + 'y'.repeat(30);
+    await ok('POST', '/api/fcm', { token: devTok, label: 'Tablet' });
+    const scrD = (q) => fetch(BASE + `/api/kids/${eva}/screen${q}`, { headers: { cookie, 'x-gt-dev': devTok } }).then(r => r.json());
+    await scrD('?app=Roblox&g=game');
+    const dnT = (await ok('GET', '/api/admin/devices-now')).find(d => d.label === 'Tablet');
+    assert.equal(dnT.app, 'Roblox'); assert.equal(dnT.adult, false); assert.equal(dnT.on, true);
+    assert.deepEqual((await ok('GET', '/api/admin/kids')).find(k => k.id === eva).dev.where, ['Tablet']);
+    await scrD('?app=Instagram&adult=1');
+    assert.equal((await ok('GET', '/api/admin/devices-now')).find(d => d.label === 'Tablet').adult, true);
+    assert.equal((await ok('GET', '/api/kids')).find(k => k.id === eva).using, null);
+    assert.equal((await ok('GET', '/api/admin/kids')).find(k => k.id === eva).dev.on, false);
+    const dSnT = (await ok('POST', `/api/admin/devices/${dnT.id}/snap`, {})).id;
+    assert.equal((await scrD('')).snap, dSnT);
+    assert.equal((await ok('GET', `/api/kids/${eva}/screen`)).snap || 0, 0); // sem dizer o aparelho, não pega o pedido do Tablet
+    assert.ok((await ok('GET', `/api/admin/snaps?dev=${dnT.id}`)).some(x => x.id === dSnT));
     // "Ver agora": os pais pedem, o celular recebe o pedido no /screen e envia o print e a foto
     const snId = (await ok('POST', `/api/admin/kids/${eva}/snap`, {})).id;
     assert.equal((await ok('GET', `/api/kids/${eva}/screen`)).snap, snId);

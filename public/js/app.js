@@ -1866,8 +1866,8 @@ async function adminPending(pane, refresh) {
 async function adminKids(pane, refresh) {
   const all = await api('GET', '/admin/kids'), kids = all.filter(k => !k.adult), adults = all.filter(k => k.adult);
   pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Filhos</h2><div class="btns">${NATIVE || WEB_TOK ? `<button class="btn ghost round rb" id="callAny" aria-label="Ligar" title="Ligar">${SVG.phone}</button>` : ''}${kids.filter(k => k.active).length > 1 ? `<button class="btn ghost round rb" id="msgAll" aria-label="Recado para todos" title="Recado para todos">${SVG.mega}</button>` : ''}<button class="btn green round rb" id="new" aria-label="Adicionar filho" title="Adicionar filho">${SVG.plus}</button></div></div>
-    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${k.active && k.dev?.on ? '<i class="dev-dot" title="GameTask ligado no celular"></i>' : ''}${esc(k.name)}</b>${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}${k.active && k.dev && !k.dev.on ? `<small class="kid-dev">sem sinal desde ${new Date(k.dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
-      <div class="kid-act">${k.active ? `<button class="btn ghost round rb" data-apps="${k.id}" aria-label="O que ${esc(k.name)} fez no celular" title="Histórico do celular">${SVG.hist}</button><button class="btn ghost round rb" data-snap="${k.id}" aria-label="Ver agora o celular de ${esc(k.name)}" title="Ver agora">${SVG.eye}</button>` : ''}${k.active ? `<button class="btn ghost round rb" data-msg="${k.id}" aria-label="Recado para ${esc(k.name)}" title="Recado">${SVG.mega}</button>` : ''}${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} round rb" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}<button class="btn ghost round rb" data-e="${k.id}" aria-label="Editar ${esc(k.name)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
+    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${k.active && k.dev?.on ? '<i class="dev-dot"></i>' : ''}${esc(k.name)}</b>${k.active && k.dev?.on && k.dev.where?.length ? `<small class="kid-dev">no ${esc(k.dev.where.join(', '))}</small>` : ''}${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}${k.active && k.dev && !k.dev.on ? `<small class="kid-dev">sem sinal desde ${new Date(k.dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
+      <div class="kid-act">${k.active ? `<button class="btn ghost round rb" data-apps="${k.id}" aria-label="O que ${esc(k.name)} fez no celular" title="Histórico do celular">${SVG.hist}</button>` : ''}${k.active ? `<button class="btn ghost round rb" data-msg="${k.id}" aria-label="Recado para ${esc(k.name)}" title="Recado">${SVG.mega}</button>` : ''}${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} round rb" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}<button class="btn ghost round rb" data-e="${k.id}" aria-label="Editar ${esc(k.name)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
     ${adults.length ? `<section class="box"><div class="box-h"><h2 class="d">Adultos no jogo</h2></div>
       <p class="lead">Fazem a rotina junto, sem moedas.</p>
       <div class="list">${adults.map(k => `<div class="item ${k.active ? '' : 'off'}"><div class="ic" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</div>
@@ -1884,7 +1884,18 @@ async function adminKids(pane, refresh) {
       <p class="hint">Com tempo: alguém tocou em "Parar" no GameTask e usou jogos ou vídeos até o bloqueio voltar. Sem tempo: mexeram na proteção contra desinstalar. Se quiser, desconte o tempo na Carteira.</p></section>`);
   }).catch(() => {});
   $$('[data-apps]', pane).forEach(b => b.onclick = () => { sfx.tap(); appsDay(kids.find(k => k.id == b.dataset.apps)); });
-  $$('[data-snap]', pane).forEach(b => b.onclick = () => { sfx.tap(); snapNow(kids.find(k => k.id == b.dataset.snap)); });
+  // aparelhos agora: em qual aparelho cada um está, o app aberto, e o "Ver agora" de cada aparelho
+  api('GET', '/admin/devices-now').then(devs => {
+    if (!devs.length) return;
+    const t = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const box = document.createElement('section'); box.className = 'box';
+    box.innerHTML = `<div class="box-h"><h2 class="d">Aparelhos agora</h2></div><p class="hint">Cada aparelho com o GameTask mostra quem abriu o GameTask nele por último. Se um adulto liberou um app com o PIN, aparece "Adulto". O olho tira um print da tela e uma foto com a câmera da frente daquele aparelho.</p>
+      <div class="kid-rows">${devs.map(d => `<div class="kid-row"><div class="kid-id"><span class="kid-nm"><b>${d.on ? '<i class="dev-dot"></i>' : ''}${esc(d.label)}</b>
+        <small class="kid-sum">${d.on ? `${d.adult ? 'Adulto' : esc(d.kidName)}${d.app ? ' · ' + esc(d.app) : ''}` : 'sem sinal desde ' + t(d.at)}</small></span></div>
+        <div class="kid-act"><button class="btn ghost round rb" data-snapdev="${d.id}" aria-label="Ver agora: ${esc(d.label)}" title="Ver agora">${SVG.eye}</button></div></div>`).join('')}</div>`;
+    pane.firstElementChild ? pane.firstElementChild.after(box) : pane.append(box);
+    $$('[data-snapdev]', box).forEach(b => b.onclick = () => { sfx.tap(); const d = devs.find(x => x.id == b.dataset.snapdev); snapNow({ id: d.id, name: d.label, dev: true }); });
+  }).catch(() => {});
   // quem digitou o PIN de cada filho (foto da câmera da frente), últimos 7 dias
   api('GET', '/admin/pin-photos').then(list => {
     if (!list.length) return;
@@ -2478,17 +2489,17 @@ function snapNow(kid) {
   const when = (ms) => new Date(+ms).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const img = async (id, k) => cache[id + k] ??= (await api('GET', `/admin/snaps/${id}/${k}`).catch(() => ({}))).src || '';
   const paint = async () => {
-    const list = await api('GET', `/admin/snaps?kid=${kid.id}`);
+    const list = await api('GET', `/admin/snaps?${kid.dev ? 'dev' : 'kid'}=${kid.id}`);
     const first = list[0], wait = waiting && first?.id === waiting && !(first.shot && first.face) && Date.now() - first.at < 120e3;
     bg.innerHTML = `<div class="sheet pc-day snap-s" role="dialog" aria-label="Ver agora: ${esc(kid.name)}">
-      <div class="pc-head"><h2 class="d">${esc(kid.name)} agora</h2><button type="button" class="btn ghost round" data-x aria-label="Fechar">${SVG.x}</button></div>
+      <div class="pc-head"><h2 class="d">${esc(kid.name)}${kid.dev ? '' : ' agora'}</h2><button type="button" class="btn ghost round" data-x aria-label="Fechar">${SVG.x}</button></div>
       <button type="button" class="btn green snap-go" data-go ${wait ? 'disabled' : ''}>${wait ? 'Esperando o celular…' : 'Ver agora'}</button>
       <p class="hint">O celular recebe o pedido em poucos segundos, tira um print da tela e uma foto com a câmera da frente. Precisa estar ligado, com internet e com o GameTask ativo. Ficam 7 dias.</p>
       <div class="snap-list">${list.map(s => `<div class="snap-row"><span class="pc-t num">${when(s.at)}</span><div class="snap-imgs">
         ${s.shot ? `<button type="button" class="photo-cell" data-im="${s.id}/shot"><img alt="Print da tela"></button>` : ''}${s.face ? `<button type="button" class="photo-cell" data-im="${s.id}/face"><img alt="Câmera da frente"></button>` : ''}
         ${!s.shot && !s.face ? `<small class="muted">${Date.now() - s.at < 120e3 ? 'esperando…' : 'o celular não respondeu'}</small>` : ''}</div></div>`).join('') || zero('phone', 'Nenhum pedido ainda.')}</div></div>`;
     $('[data-x]', bg).onclick = close;
-    $('[data-go]', bg).onclick = guard(async () => { waiting = (await api('POST', `/admin/kids/${kid.id}/snap`, {})).id; await paint(); });
+    $('[data-go]', bg).onclick = guard(async () => { waiting = (await api('POST', `/admin/${kid.dev ? 'devices' : 'kids'}/${kid.id}/snap`, {})).id; await paint(); });
     $$('[data-im]', bg).forEach(async (b) => {
       const [id, k] = b.dataset.im.split('/'), src = await img(id, k); if (!src) return b.remove();
       b.querySelector('img').src = src; b.onclick = () => { sfx.tap(); photoBig(src, `${kid.name} · ${k === 'shot' ? 'tela' : 'câmera'}`); };
