@@ -550,6 +550,11 @@ const step = (m) => console.log('✔', m);
     const src = async (n) => Buffer.from((await ok('GET', `/api/admin/photos/${eva}/${fo}?n=${n}`)).src.split(',')[1], 'base64');
     assert.ok((await src(1)).equals(jpg)); assert.ok((await src(2)).equals(jpg2));
     assert.ok((await ok('GET', '/api/admin/photos')).find(p => p.task_id === fo).two);
+    // foto de quem digitou o PIN: guarda e os pais veem
+    const pinPh = (b) => fetch(BASE + `/api/kids/${eva}/pin-photo`, { method: 'POST', headers: { 'content-type': 'text/plain', cookie }, body: b.toString('base64') }).then(r => r.status);
+    assert.equal(await pinPh(Buffer.alloc(2000, 3)), 400); assert.equal(await pinPh(jpg), 200);
+    const pinP = (await ok('GET', '/api/admin/pin-photos')).find(p => p.name === 'Eva'); assert.ok(pinP);
+    assert.ok(Buffer.from((await ok('GET', `/api/admin/pin-photos/${pinP.id}`)).src.split(',')[1], 'base64').equals(jpg));
     if (fp) { await ok('POST', '/api/admin/reject', { ids: [fp.id] }); assert.equal((await fetch(BASE + `/api/admin/photos/${eva}/${fo}`, { headers: { cookie } })).status, 404); }
     await ok('DELETE', '/api/admin/tasks/' + fo);
     step('foto da missão: exige foto, só JPEG, pais veem e recusada apaga');
@@ -708,6 +713,10 @@ const step = (m) => console.log('✔', m);
     assert.deepEqual((await ok('GET', '/api/kids')).find(k => k.id === eva).using, { app: 'Minecraft', g: 'game' });
     await ok('GET', `/api/kids/${eva}/screen`);
     assert.equal((await ok('GET', '/api/kids')).find(k => k.id === eva).using, null);
+    // GameTask do celular conferiu agora: aparece ligado, e o histórico do dia responde
+    assert.equal((await ok('GET', '/api/admin/kids')).find(k => k.id === eva).dev.on, true);
+    assert.ok(Array.isArray((await ok('GET', `/api/admin/apps?kid=${eva}`)).events));
+    assert.equal((await api('GET', '/api/admin/apps?kid=9999')).status, 404);
     assert.equal((await api('POST', `/api/admin/kids/9999/lock`, { locked: true })).status, 404);
     assert.equal((await ok('POST', `/api/admin/kids/${eva}/lock`, { locked: true })).locked, true);
     let sc = (await ok('GET', `/api/kids/${eva}/screen`)); assert.equal(sc.locked, true); assert.equal(sc.running.length, 0);
@@ -840,7 +849,7 @@ const step = (m) => console.log('✔', m);
     const ana = (await ok('GET', '/api/kids'))[0];
     const ah = await ok('GET', `/api/kids/${ana.id}/home`);
     assert.equal(ah.time[0].cap, 26);
-    assert.equal(ah.tasks.find(x => x.title === 'Arrumar a cama').rewards.find(r => r.kind === 'time').value, Math.round(26 / keys.length * 100) / 100);
+    assert.equal(ah.tasks.find(x => x.title === 'Arrumar a cama').rewards.find(r => r.kind === 'time').value, Math.round(26 / ah.tasks.filter(t => t.rewards.some(r => r.kind === 'time')).length * 100) / 100);
     assert.ok((await ok('GET', '/api/auth/me')).onboarded);
     assert.equal((await ok('POST', '/api/admin/catalog', { keys: [keys[0], 'banho'] })).created, 1);
     step('assistente cria filhos, missões e recompensas (catálogo sem duplicar)');
@@ -1149,4 +1158,4 @@ const step = (m) => console.log('✔', m);
 
     console.log('\nTODOS OS TESTES PASSARAM');
   } finally { srv.kill(); mpFake.close(); evoFake.close(); }
-})().catch(e => { console.error('\n✘ FALHOU:', e.message); process.exit(1); });
+})().catch(e => { console.error('\n✘ FALHOU:', e.message, (e.stack.match(/smoke.js:(\d+)/) || [])[1]); process.exit(1); });

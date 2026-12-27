@@ -13,6 +13,26 @@ router.get('/bypasses', wrap(async (req, res) => {
     WHERE b.family_id=? AND b.started_at > NOW() - INTERVAL 7 DAY ORDER BY b.started_at DESC LIMIT 50`, [req.fid]);
   res.json(rows.map(r => ({ ...r, started_at: r.started_at.replace(' ', 'T') + 'Z' })));
 }));
+// Histórico do celular de um filho num dia (últimos 14 dias): apps usados e quando o GameTask ficou sem sinal
+router.get('/apps', wrap(async (req, res) => {
+  const [[k]] = await pool.query('SELECT id FROM kids WHERE id=? AND family_id=?', [+req.query.kid, req.fid]);
+  if (!k) return res.status(404).json({ error: 'Filho não encontrado' });
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(req.query.d || '') ? req.query.d : today();
+  const [events] = await pool.query('SELECT at,secs,app,g FROM app_log WHERE kid_id=? AND family_id=? AND day=? AND (secs>=10 OR app IS NULL) ORDER BY at', [k.id, req.fid, d]);
+  const { devOf, usingOf } = require('./kid');
+  res.json({ dev: devOf(k.id), using: usingOf(k.id), events });
+}));
+// Quem digitou o PIN de cada filho nos últimos 7 dias (foto da câmera da frente)
+router.get('/pin-photos', wrap(async (req, res) => {
+  const [rows] = await pool.query(`SELECT p.id, p.at, k.name FROM pin_photos p JOIN kids k ON k.id=p.kid_id
+    WHERE p.family_id=? AND p.at > ? ORDER BY p.at DESC LIMIT 60`, [req.fid, Date.now() - 7 * 86400e3]);
+  res.json(rows);
+}));
+router.get('/pin-photos/:id(\\d+)', wrap(async (req, res) => {
+  const [[p]] = await pool.query('SELECT img FROM pin_photos WHERE id=? AND family_id=?', [+req.params.id, req.fid]);
+  if (!p) return res.status(404).json({ error: 'Foto não encontrada' });
+  res.set('Cache-Control', 'private, no-store').json({ src: 'data:image/jpeg;base64,' + p.img.toString('base64') });
+}));
 router.get('/kids', wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT * FROM kids WHERE family_id=? ORDER BY active DESC,adult,sort,id', [req.fid]);
   // resumo de cada filho para a tela Filhos: moedas e missões feitas hoje
@@ -20,7 +40,7 @@ router.get('/kids', wrap(async (req, res) => {
   const [comps] = await pool.query("SELECT kid_id,task_id FROM completions WHERE family_id=? AND day=? AND status<>'rejected'", [req.fid, day]);
   const out = [];
   for (const { pin_hash, ...k } of rows) {
-    const s = { ...k, has_pin: !!pin_hash };
+    const s = { ...k, has_pin: !!pin_hash, dev: require('./kid').devOf(k.id) };
     if (k.active) {
       const list = (await dayTasks(req.fid, k.id, day)).filter(t => !t.kid_made);
       const done = new Set(comps.filter(c => c.kid_id === k.id).map(c => c.task_id));

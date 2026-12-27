@@ -1180,9 +1180,25 @@ function viewLogin(mode = 'login') {
 
 // ---------- Seleção de herói ----------
 // PIN da criança: teclado grande. Devolve os 4 números ou null se cancelar.
-function askKidPin(name, what) {
+function askKidPin(name, what, kidId) {
   return new Promise(resolve => {
     let pin = '';
+    // a câmera da frente liga junto com o teclado; ao digitar o PIN, guarda uma foto de quem digitou (sem validar o rosto)
+    let cam = null; const vid = document.createElement('video'); vid.muted = true; vid.playsInline = true;
+    navigator.mediaDevices?.getUserMedia?.({ video: { facingMode: 'user', width: { ideal: 640 } }, audio: false })
+      .then(s => { if (!bg.isConnected) return s.getTracks().forEach(t => t.stop()); cam = s; vid.srcObject = s; vid.play().catch(() => {}); }).catch(() => {});
+    const snap = async () => {
+      const s = cam; if (!s) return;
+      try {
+        const tr = s.getVideoTracks()[0];
+        const src = window.ImageCapture && tr ? await new ImageCapture(tr).grabFrame().catch(() => vid) : vid;
+        const w = src.videoWidth || src.width, h = src.videoHeight || src.height; if (!w) return;
+        const k = Math.min(1, 480 / Math.max(w, h)), cv = document.createElement('canvas');
+        cv.width = Math.round(w * k); cv.height = Math.round(h * k); cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+        const b64 = cv.toDataURL('image/jpeg', 0.6).split(',')[1];
+        if (kidId && b64) fetch(`/api/kids/${kidId}/pin-photo`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: b64 }).catch(() => {});
+      } finally { s.getTracks().forEach(t => t.stop()); }
+    };
     const bg = document.createElement('div'); bg.className = 'sheet-bg kpin-bg';
     bg.innerHTML = `<div class="kpin" role="dialog" aria-label="PIN de ${esc(name)}"><h2 class="d">${esc(name)}, digite o seu PIN</h2><p class="kpin-sub">${esc(what)}</p>
       <div class="pin-dots" id="kpd">${'<i></i>'.repeat(4)}</div><div class="err" id="kpe" role="alert"></div>
@@ -1191,7 +1207,7 @@ function askKidPin(name, what) {
       <button type="button" class="btn ghost" data-c>Cancelar</button></div>`;
     document.body.append(bg);
     const dots = () => { $('#kpd', bg).innerHTML = Array.from({ length: 4 }, (_, i) => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join(''); };
-    const done = (v) => { document.removeEventListener('keydown', kb); bg.remove(); resolve(v); };
+    const done = async (v) => { document.removeEventListener('keydown', kb); if (v) await snap(); else cam?.getTracks().forEach(t => t.stop()); bg.remove(); resolve(v); };
     const press = (k) => {
       if (k === 'del') pin = pin.slice(0, -1); else if (k === 'ok') { if (pin.length === 4) return done(pin); $('#kpe', bg).textContent = 'São 4 números'; return; } else if (pin.length < 4) pin += k;
       sfx.tap(); dots(); if (pin.length === 4 && k !== 'del') setTimeout(() => bg.isConnected && done(pin), 150);
@@ -1206,7 +1222,7 @@ function askKidPin(name, what) {
 async function withKidPin(kid, what, fn) {
   let pin;
   for (;;) {
-    if (kid.has_pin) { pin = await askKidPin(kid.name, what); if (pin === null) return null; }
+    if (kid.has_pin) { pin = await askKidPin(kid.name, what, kid.id); if (pin === null) return null; }
     try { return await fn(pin); }
     catch (e) { if (e.code === 'pin' && kid.has_pin) { toast(e.message, true); sfx.bad(); if (e.status === 429) return null; continue; } throw e; }
   }
@@ -1333,7 +1349,7 @@ async function viewPlayers(me = ME) {
 // Busca a lista de novo e só redesenha se algo mudou, sem repetir a animação de entrada (não "pisca").
 // Com o lobby aberto, confere a cada 15 s quem está usando o tempo de tela e o quê.
 function fresh(me, here, shown, later) {
-  const look = (l) => JSON.stringify(l.map(k => [k.id, k.name, k.avatar, k.color, k.coins, k.done, k.total, k.msgs, (k.timers || []).filter(t => t.run !== null).map(t => t.id), k.using, Math.round((k.pc?.secs || 0) / 60)]));
+  const look = (l) => JSON.stringify(l.map(k => [k.id, k.name, k.avatar, k.color, k.coins, k.done, k.total, k.msgs, (k.timers || []).filter(t => t.run !== null).map(t => t.id), k.using, Math.round((k.pc?.secs || 0) / 60), k.dev?.on]));
   const get = () => api('GET', '/kids').then(kids => {
     keep.set('kids', kids); kids.forEach(k => { syncClocks(k, k.timers); syncClocks(k, k.taskTimers, 't'); });
     if (here() && !$('.sheet-bg') && look(kids) !== look(shown)) { drawPlayers(me, kids, true); shown = kids; }
@@ -1343,16 +1359,19 @@ function fresh(me, here, shown, later) {
 }
 // "Jogando agora": o tempo de tela que está correndo e o app aberto no celular da criança
 function usingHtml(k) {
-  const t = (k.timers || []).find(x => x.run !== null); if (!t) return '';
+  const t = (k.timers || []).find(x => x.run !== null); if (!t && !k.using) return '';
   const name = k.using?.app || t.title; // nome do app aberto no celular dela; sem ele, o nome do prêmio
-  return `<div class="using">${im(t.icon, '', 'game')}<b title="${esc(name)}">${esc(name)}</b><span class="tm"><i class="live"></i><span class="num" data-clock="${k.id}:${t.id}">${mmss(clockLeft(k.id, t))}</span></span></div>`;
+  const ico = t ? im(t.icon, '', 'game') : im(k.using.g === 'video' ? 'tv' : k.using.g === 'game' ? 'game' : 'phone');
+  return `<div class="using">${ico}<b title="${esc(name)}">${esc(name)}</b>${t ? `<span class="tm"><i class="live"></i><span class="num" data-clock="${k.id}:${t.id}">${mmss(clockLeft(k.id, t))}</span></span>` : ''}</div>`;
 }
+// GameTask do celular da criança: ligado (conferiu há menos de 1 min) ou sem sinal desde tal hora
+const devDot = (dev) => dev ? `<i class="dev-dot ${dev.on ? 'on' : ''}" title="${dev.on ? 'GameTask ligado no celular' : 'GameTask sem sinal desde ' + new Date(dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}"></i>` : '';
 function drawPlayers(me, kids, calm) {
   app.innerHTML = `<div class="lobby${calm ? ' calm' : ''}"><div class="rays"></div>
     <div class="lobby-head"><div class="lh-l">${callBtnHtml()}</div><h1 class="d stroke">GameTask</h1><div class="lh-r">${sndBtnHtml()}</div></div>
     <div class="wrap">
       ${kids.length ? `<div class="roster">${kids.map(k => `<button class="hero" data-id="${k.id}" style="--c:${esc(k.color)}" aria-label="Jogar como ${esc(k.name)}">
-        ${k.msgs ? `<span class="msg-badge" aria-label="Recado novo">${im('bell')}</span>` : ''}${im(k.avatar, 'art', 'fox')}${usingHtml(k)}<div class="plate"><div class="d stroke-sm">${esc(k.name)}</div><small>${k.adult ? '' : `${im('coin')}<b class="num">${num(k.coins)}</b><i class="dot"></i>`}${im('check')}<b class="num">${k.done}/${k.total}</b>${k.pc?.secs >= 60 ? `<i class="dot"></i>${im('laptop')}<b class="num" title="No computador hoje">${hm(k.pc.secs)}</b>` : ''}</small><div class="mini"><i style="width:${k.total ? k.done / k.total * 100 : 0}%"></i></div></div></button>`).join('')}</div>`
+        ${k.msgs ? `<span class="msg-badge" aria-label="Recado novo">${im('bell')}</span>` : ''}${im(k.avatar, 'art', 'fox')}${usingHtml(k)}<div class="plate"><div class="d stroke-sm">${devDot(k.dev)}${esc(k.name)}</div><small>${k.adult ? '' : `${im('coin')}<b class="num">${num(k.coins)}</b><i class="dot"></i>`}${im('check')}<b class="num">${k.done}/${k.total}</b>${k.pc?.secs >= 60 ? `<i class="dot"></i>${im('laptop')}<b class="num" title="No computador hoje">${hm(k.pc.secs)}</b>` : ''}</small><div class="mini"><i style="width:${k.total ? k.done / k.total * 100 : 0}%"></i></div></div></button>`).join('')}</div>`
       : `<div class="empty">${im('people')}<p class="d">Peça para um adulto cadastrar os jogadores.</p></div>`}
       <div class="parent-door"><button class="btn ghost sm" id="adm">${im('lock')} Painel dos pais</button></div>
       ${NATIVE && GtAlarm?.appInfo ? '<div class="upd-row"><button type="button" class="upd-link" id="upd">Atualizar app</button></div>' : ''}
@@ -1845,8 +1864,8 @@ async function adminPending(pane, refresh) {
 async function adminKids(pane, refresh) {
   const all = await api('GET', '/admin/kids'), kids = all.filter(k => !k.adult), adults = all.filter(k => k.adult);
   pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Filhos</h2><div class="btns">${NATIVE || WEB_TOK ? `<button class="btn ghost round rb" id="callAny" aria-label="Ligar" title="Ligar">${SVG.phone}</button>` : ''}${kids.filter(k => k.active).length > 1 ? `<button class="btn ghost round rb" id="msgAll" aria-label="Recado para todos" title="Recado para todos">${SVG.mega}</button>` : ''}<button class="btn green round rb" id="new" aria-label="Adicionar filho" title="Adicionar filho">${SVG.plus}</button></div></div>
-    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${esc(k.name)}</b>${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
-      <div class="kid-act">${k.active ? `<button class="btn ghost round rb" data-msg="${k.id}" aria-label="Recado para ${esc(k.name)}" title="Recado">${SVG.mega}</button>` : ''}${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} round rb" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}<button class="btn ghost round rb" data-e="${k.id}" aria-label="Editar ${esc(k.name)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
+    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${esc(k.name)}</b>${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}${k.active && k.dev ? `<small class="kid-dev">${devDot(k.dev)}${k.dev.on ? 'GameTask ligado' : 'sem sinal desde ' + new Date(k.dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
+      <div class="kid-act">${k.active ? `<button class="btn ghost round rb" data-apps="${k.id}" aria-label="O que ${esc(k.name)} fez no celular" title="Histórico do celular">${im('clock')}</button>` : ''}${k.active ? `<button class="btn ghost round rb" data-msg="${k.id}" aria-label="Recado para ${esc(k.name)}" title="Recado">${SVG.mega}</button>` : ''}${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} round rb" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}<button class="btn ghost round rb" data-e="${k.id}" aria-label="Editar ${esc(k.name)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
     ${adults.length ? `<section class="box"><div class="box-h"><h2 class="d">Adultos no jogo</h2></div>
       <p class="lead">Fazem a rotina junto, sem moedas.</p>
       <div class="list">${adults.map(k => `<div class="item ${k.active ? '' : 'off'}"><div class="ic" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</div>
@@ -1857,10 +1876,24 @@ async function adminKids(pane, refresh) {
     if (!list.length) return;
     const by = {}; for (const b of list.filter(b => b.secs > 0)) { const x = by[b.name] || (by[b.name] = { n: 0, secs: 0 }); x.n++; x.secs += b.secs; }
     const when = (s) => { const d = new Date(s); return `${d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' })} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
-    pane.insertAdjacentHTML('afterbegin', `<section class="box bypass-box"><div class="box-h"><h2 class="d">${im('lock')}Bloqueio desligado</h2></div>
+    pane.insertAdjacentHTML('beforeend', `<section class="box bypass-box"><div class="box-h"><h2 class="d">${im('lock')}Bloqueio desligado</h2></div>
       <p class="lead">${Object.keys(by).length ? '' : 'Mexeram na proteção do GameTask.'}${Object.entries(by).map(([n, x]) => `<b>${esc(n)}</b>: ${pl(x.n, 'vez', 'vezes')}, ${hm(x.secs)} sem bloqueio`).join(' · ')} <span class="muted">(últimos 7 dias)</span></p>
       <div class="list">${list.map(b => `<div class="item"><div class="grow"><div class="t">${esc(b.name)} · ${when(b.started_at)}${b.secs ? ' · ' + hm(b.secs) : ''}</div><div class="s">${esc(b.apps || 'app bloqueado')}</div></div></div>`).join('')}</div>
       <p class="hint">Com tempo: alguém tocou em "Parar" no GameTask e usou jogos ou vídeos até o bloqueio voltar. Sem tempo: mexeram na proteção contra desinstalar. Se quiser, desconte o tempo na Carteira.</p></section>`);
+  }).catch(() => {});
+  $$('[data-apps]', pane).forEach(b => b.onclick = () => { sfx.tap(); appsDay(kids.find(k => k.id == b.dataset.apps)); });
+  // quem digitou o PIN de cada filho (foto da câmera da frente), últimos 7 dias
+  api('GET', '/admin/pin-photos').then(list => {
+    if (!list.length) return;
+    const when = (ms) => new Date(+ms).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    pane.insertAdjacentHTML('beforeend', `<section class="box"><div class="box-h"><h2 class="d">${im('camera')}Quem digitou o PIN</h2></div>
+      <p class="hint">A câmera da frente tira uma foto quando alguém digita o PIN de um filho. Ficam 7 dias.</p>
+      <div class="photos-today">${list.map(p => `<button type="button" class="photo-cell" data-pp="${p.id}" data-pt="PIN de ${esc(p.name)} · ${when(p.at)}"><img alt=""><span>${esc(p.name)} · ${when(p.at)}</span></button>`).join('')}</div></section>`);
+    $$('[data-pp]', pane).forEach(async (b) => {
+      const src = (await api('GET', `/admin/pin-photos/${b.dataset.pp}`).catch(() => ({}))).src;
+      if (!src) return b.remove();
+      b.querySelector('img').src = src; b.onclick = () => { sfx.tap(); photoBig(src, b.dataset.pt); };
+    });
   }).catch(() => {});
   // filho com computador ligado: botão que abre o que ele fez no computador
   api('GET', '/admin/pc').then(pcs => {
@@ -2423,6 +2456,37 @@ function pcWizard(after) {
 }
 
 // O que a criança fez no computador num dia: total, o que mais usou e a linha do tempo (hora, duração, título)
+// O que o filho fez no celular num dia: cada app, por quanto tempo, e quando o GameTask ficou sem sinal
+function appsDay(kid) {
+  let d = ymd(new Date());
+  const shift = (s, n) => { const x = new Date(s + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const hhmm = (ms) => new Date(+ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  const close = () => bg.remove();
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+  bg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  const paint = async () => {
+    const r = await api('GET', `/admin/apps?kid=${kid.id}&d=${d}`);
+    const ev = r.events.filter(e => e.app), off = r.events.filter(e => !e.app), tot = {};
+    for (const e of ev) tot[e.app] = (tot[e.app] || 0) + e.secs;
+    const top = Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const ico = (g) => im(g === 'video' ? 'tv' : g === 'game' ? 'game' : 'phone');
+    bg.innerHTML = `<div class="sheet pc-day" role="dialog" aria-label="${esc(kid.name)} no celular">
+      <div class="pc-head"><h2 class="d">${im('phone')}${esc(kid.name)} no celular</h2><button type="button" class="btn ghost round" data-x aria-label="Fechar">${SVG.x}</button></div>
+      <div class="pc-free"><div class="grow"><b>${devDot(r.dev)}${!r.dev ? 'O GameTask ainda não conferiu' : r.dev.on ? (r.using ? 'Agora: ' + esc(r.using.app) : 'GameTask ligado') : 'GameTask sem sinal desde ' + hhmm(r.dev.at)}</b>
+        <small>${r.dev && !r.dev.on ? 'Tablet desligado, sem internet ou o GameTask foi parado' : 'Confere a cada poucos segundos'}</small></div></div>
+      <div class="pc-nav"><button type="button" class="btn ghost round" data-prev aria-label="Dia anterior">‹</button><b>${dayName(d)}</b><button type="button" class="btn ghost round" data-next aria-label="Dia seguinte" ${d >= ymd(new Date()) ? 'disabled' : ''}>›</button></div>
+      <div class="pc-total"><b class="num">${hm(ev.reduce((s, e) => s + e.secs, 0))}</b><span>${top.map(([a, s]) => `${esc(a)} ${hm(s)}`).join(' · ') || 'Nada usado neste dia'}${off.length ? ` · <b class="warn">${pl(off.length, 'vez', 'vezes')} sem sinal</b>` : ''}</span></div>
+      <div class="pc-line">${r.events.map(e => e.app
+        ? `<div class="pc-ev k-${e.g || 'other'}"><span class="pc-t num">${hhmm(e.at)}</span>${ico(e.g)}<div class="grow"><b>${esc(e.app)}</b></div><span class="num pc-d">${hm(e.secs)}</span></div>`
+        : `<div class="pc-ev k-off"><span class="pc-t num">${hhmm(e.at)}</span>${im('lock')}<div class="grow"><b>GameTask sem sinal</b><small>até ${hhmm(+e.at + e.secs * 1000)}</small></div><span class="num pc-d">${hm(e.secs)}</span></div>`).join('') || zero('phone', 'Nada registrado neste dia.')}</div>
+      <p class="hint">Guarda os últimos 14 dias. "Sem sinal": o GameTask passou mais de 3 minutos sem conferir. Pode ser o tablet desligado ou sem internet, ou alguém ter parado o GameTask.</p></div>`;
+    $('[data-x]', bg).onclick = close;
+    $('[data-prev]', bg).onclick = () => { d = shift(d, -1); paint(); };
+    $('[data-next]', bg).onclick = () => { d = shift(d, 1); paint(); };
+  };
+  document.body.append(bg); paint().catch(e => { close(); toast(plainErr(e), true); });
+}
 function pcDay(kid) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   let d = ymd(new Date()), q = '';

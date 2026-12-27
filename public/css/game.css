@@ -1595,3 +1595,16 @@ html:has(.admin) .tasks-box #tl .item{padding:9px 10px 9px 6px;gap:8px}
 .cam-b.ok svg{stroke-width:3}
 .cam-b:disabled{opacity:.4}
 .cam-b:active{transform:scale(.92)}
+
+/* card: o app aberto ganha a linha toda (até 2 linhas); o tempo fica embaixo */
+.hero .using{flex-wrap:wrap;row-gap:2px}
+.hero .using b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.15;font-size:14px}
+.hero .using .tm{flex-basis:100%;padding-left:34px;font-size:13px}
+/* números do card quebram de linha em vez de vazar */
+.hero .plate small{flex-wrap:wrap;row-gap:2px}
+/* GameTask ligado (verde) ou sem sinal (cinza) no celular da criança */
+.dev-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#9aa3b8;margin-right:6px;vertical-align:middle;box-shadow:0 0 0 2px #fff}
+.dev-dot.on{background:#22c55e}
+.kid-dev{display:inline-flex;align-items:center;font-size:13px!important;color:var(--ink-soft)}
+.pc-ev.k-off{background:#fff3f3}
+.pc-total .warn{color:#d33}

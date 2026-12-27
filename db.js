@@ -162,6 +162,14 @@ const SCHEMA = [
 `CREATE TABLE IF NOT EXISTS task_notes (
   kid_id INT NOT NULL, task_id INT NOT NULL, day DATE NOT NULL, family_id INT NOT NULL, note VARCHAR(200) NOT NULL,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (kid_id, task_id, day), INDEX(task_id))`,
+// Foto tirada pela câmera da frente quando alguém digita o PIN de uma criança (para os pais saberem quem digitou); 7 dias
+`CREATE TABLE IF NOT EXISTS pin_photos (
+  id INT AUTO_INCREMENT PRIMARY KEY, family_id INT NOT NULL, kid_id INT NOT NULL, at BIGINT NOT NULL, img MEDIUMBLOB NOT NULL,
+  INDEX(family_id, at))`,
+// Histórico do celular da criança: cada app usado (at em ms) e os períodos em que o GameTask ficou sem sinal (app NULL)
+`CREATE TABLE IF NOT EXISTS app_log (
+  id INT AUTO_INCREMENT PRIMARY KEY, family_id INT NOT NULL, kid_id INT NOT NULL, day DATE NOT NULL, at BIGINT NOT NULL,
+  secs INT NOT NULL DEFAULT 0, app VARCHAR(60) NULL, g VARCHAR(5) NOT NULL DEFAULT '', INDEX(kid_id, day))`,
 ];
 
 // Colunas acrescentadas depois da primeira versão (MySQL 8 não tem ADD COLUMN IF NOT EXISTS)

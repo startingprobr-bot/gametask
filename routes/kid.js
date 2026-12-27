@@ -21,6 +21,22 @@ async function pendingGains(kidId, sh, day) {
 // shortcut: fica só na memória deste processo; se o servidor rodar em mais de uma instância, guardar no banco
 const usingNow = new Map();
 const usingOf = (id) => { const u = usingNow.get(id); return u && Date.now() - u.at < 20000 ? { app: u.app, g: u.g } : null; };
+// Última conferência do GameTask no celular da criança (a cada ~6 s): mostra se está "online" e grava o histórico de apps
+const seenNow = new Map(), logNow = new Map();
+const devOf = (id) => { const at = seenNow.get(id); return at ? { on: Date.now() - at < 60000, at } : null; };
+async function logApp(fid, kidId, app, g) {
+  const now = Date.now(), prev = seenNow.get(kidId); seenNow.set(kidId, now);
+  // mais de 3 min sem conferir: tablet desligado, sem internet ou o GameTask parado
+  if (prev && now - prev > 180e3 && now - prev < 12 * 3600e3)
+    await pool.query('INSERT INTO app_log (family_id,kid_id,day,at,secs,app) VALUES (?,?,?,?,?,NULL)', [fid, kidId, today(), prev, Math.round((now - prev) / 1000)]);
+  const cur = logNow.get(kidId);
+  if (!app) return logNow.delete(kidId);
+  if (cur && cur.app === app && now - cur.last < 30000) {
+    await pool.query('UPDATE app_log SET secs=secs+? WHERE id=?', [Math.round((now - cur.last) / 1000), cur.id]); cur.last = now; return;
+  }
+  const [r] = await pool.query('INSERT INTO app_log (family_id,kid_id,day,at,secs,app,g) VALUES (?,?,?,?,0,?,?)', [fid, kidId, today(), now, app, g]);
+  logNow.set(kidId, { id: r.insertId, app, last: now });
+}
 
 // Lista de jogadores com o resumo do dia para o card de seleção
 router.get('/kids', async (req, res) => {
@@ -43,7 +59,7 @@ router.get('/kids', async (req, res) => {
   const pc = await require('./pc').todayByKid(req.fid); // tempo no computador hoje (ActivityWatch)
   for (const k of kids) {
     k.timers = runs.some(r => r.kid_id === k.id) ? (await kidTime(req.fid, k)).filter(t => t.run !== null || t.ended) : [];
-    k.using = usingOf(k.id);
+    k.using = usingOf(k.id); k.dev = devOf(k.id);
     k.pc = pc[k.id] || null;
   }
   const [truns] = await pool.query('SELECT DISTINCT kid_id FROM task_runs WHERE family_id=? AND day=? AND started_at IS NOT NULL', [req.fid, today()]);
@@ -249,6 +265,7 @@ router.get('/kids/:id/screen', async (req, res) => {
   // o celular da criança conta qual app está na tela (aparece no card dela)
   const app = String(req.query.app || '').trim().slice(0, 60), g = String(req.query.g || '');
   if (app) usingNow.set(kid.id, { app, g: ['game', 'video'].includes(g) ? g : '', at: Date.now() }); else usingNow.delete(kid.id);
+  await logApp(req.fid, kid.id, app, ['game', 'video'].includes(g) ? g : '').catch(() => {});
   const running = kid.locked ? [] : (await kidTime(req.fid, kid)).filter(t => t.run !== null)
     .map(t => ({ reward_id: t.id, secs: Math.max(0, Math.floor(t.left * 60 - t.run)) }));
   res.json({ locked: kid.locked, running });
@@ -374,6 +391,14 @@ router.post('/kids/:id/complete', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Foto da câmera da frente na hora em que alguém digitou o PIN desta criança (os pais veem quem foi)
+router.post('/kids/:id/pin-photo', require('express').text({ type: 'text/plain', limit: '600kb' }), async (req, res) => {
+  const kid = await ownKid(req, res); if (!kid) return;
+  const img = typeof req.body === 'string' ? Buffer.from(req.body, 'base64') : null;
+  if (!img || img.length < 1000 || img[0] !== 0xFF || img[1] !== 0xD8) return res.status(400).json({ error: 'Foto inválida' });
+  await pool.query('INSERT INTO pin_photos (family_id,kid_id,at,img) VALUES (?,?,?,?)', [req.fid, kid.id, Date.now(), img]);
+  res.json({ ok: true });
+});
 // Foto da missão de hoje (o app só deixa tirar pela câmera). Fica até a meia-noite para os pais conferirem.
 // Chega em base64 (texto): o app Android (CapacitorHttp) estraga corpo binário no caminho.
 router.post('/kids/:id/tasks/:taskId/photo', require('express').text({ type: 'text/plain', limit: '1300kb' }), async (req, res) => {
@@ -389,7 +414,7 @@ router.post('/kids/:id/tasks/:taskId/photo', require('express').text({ type: 'te
   res.json({ ok: true });
 });
 // à meia-noite as fotos do dia saem (confere a cada hora)
-setInterval(() => pool.query('DELETE FROM task_photos WHERE day<?', [today()]).catch(() => {}), 3600e3).unref();
+setInterval(() => { pool.query('DELETE FROM task_photos WHERE day<?', [today()]).catch(() => {}); pool.query('DELETE FROM app_log WHERE day < CURDATE() - INTERVAL 14 DAY').catch(() => {}); pool.query('DELETE FROM pin_photos WHERE at < ?', [Date.now() - 7 * 86400e3]).catch(() => {}); }, 3600e3).unref();
 
 // Anotação da missão de hoje (ex.: livro, capítulo e página). Vazia apaga a de hoje.
 router.post('/kids/:id/tasks/:taskId/note', async (req, res) => {
@@ -583,3 +608,5 @@ module.exports.kidTime = kidTime;
 module.exports.spinFix = spinFix;
 module.exports.stopRun = stopRun;
 module.exports.fixItems = fixItems;
+module.exports.devOf = devOf;
+module.exports.usingOf = usingOf;
