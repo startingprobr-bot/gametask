@@ -1629,3 +1629,9 @@ html:has(.admin) .tasks-box #tl .item{padding:9px 10px 9px 6px;gap:8px}
 @keyframes imup{from{transform:translateY(100%)}}
 @media (min-width:700px){.info-m-bg{align-items:center}.info-m{border-radius:24px;padding-bottom:20px}.info-grab{display:none}@keyframes imup{from{transform:translateY(24px) scale(.96);opacity:0}}}
 @media (prefers-reduced-motion:reduce){.info-m,.info-m-bg{animation:none!important}}
+/* "Ver agora": print da tela e foto da câmera lado a lado */
+.snap-go{width:100%;margin:6px 0 12px}
+.snap-row{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid #e6ebf5}
+.snap-imgs{display:flex;gap:8px;flex-wrap:wrap}
+.snap-imgs .photo-cell{width:46%;max-width:220px}
+.snap-imgs .photo-cell img{width:100%;height:auto;aspect-ratio:auto;object-fit:contain;background:#000;border-radius:10px}

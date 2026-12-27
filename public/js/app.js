@@ -42,6 +42,7 @@ const LEGACY = { '🦊': 'fox', '🐱': 'cat', '🐶': 'dog', '🦄': 'unicorn',
 const slug = (v, fb = 'star') => KNOWN.has(v) ? v : (LEGACY[v] || fb);
 const im = (v, cls = '', fb) => `<img src="/img/3d/${slug(v, fb)}.png" alt="" class="${cls}" decoding="async">`;
 const SVG = {
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   hist: '<svg viewBox="0 0 24 24" fill="none" stroke="#d32f2f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a8 8 0 1 0 2.4-5.7L4 9"/><path d="M4 4.5V9h4.5"/><path d="M12 7.5V12l3.2 2.2"/></svg>',
   cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>',
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.4v.2"/></svg>',
@@ -1866,7 +1867,7 @@ async function adminKids(pane, refresh) {
   const all = await api('GET', '/admin/kids'), kids = all.filter(k => !k.adult), adults = all.filter(k => k.adult);
   pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Filhos</h2><div class="btns">${NATIVE || WEB_TOK ? `<button class="btn ghost round rb" id="callAny" aria-label="Ligar" title="Ligar">${SVG.phone}</button>` : ''}${kids.filter(k => k.active).length > 1 ? `<button class="btn ghost round rb" id="msgAll" aria-label="Recado para todos" title="Recado para todos">${SVG.mega}</button>` : ''}<button class="btn green round rb" id="new" aria-label="Adicionar filho" title="Adicionar filho">${SVG.plus}</button></div></div>
     ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${k.active && k.dev?.on ? '<i class="dev-dot" title="GameTask ligado no celular"></i>' : ''}${esc(k.name)}</b>${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}${k.active && k.dev && !k.dev.on ? `<small class="kid-dev">sem sinal desde ${new Date(k.dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
-      <div class="kid-act">${k.active ? `<button class="btn ghost round rb" data-apps="${k.id}" aria-label="O que ${esc(k.name)} fez no celular" title="Histórico do celular">${SVG.hist}</button>` : ''}${k.active ? `<button class="btn ghost round rb" data-msg="${k.id}" aria-label="Recado para ${esc(k.name)}" title="Recado">${SVG.mega}</button>` : ''}${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} round rb" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}<button class="btn ghost round rb" data-e="${k.id}" aria-label="Editar ${esc(k.name)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
+      <div class="kid-act">${k.active ? `<button class="btn ghost round rb" data-apps="${k.id}" aria-label="O que ${esc(k.name)} fez no celular" title="Histórico do celular">${SVG.hist}</button><button class="btn ghost round rb" data-snap="${k.id}" aria-label="Ver agora o celular de ${esc(k.name)}" title="Ver agora">${SVG.eye}</button>` : ''}${k.active ? `<button class="btn ghost round rb" data-msg="${k.id}" aria-label="Recado para ${esc(k.name)}" title="Recado">${SVG.mega}</button>` : ''}${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} round rb" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}<button class="btn ghost round rb" data-e="${k.id}" aria-label="Editar ${esc(k.name)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
     ${adults.length ? `<section class="box"><div class="box-h"><h2 class="d">Adultos no jogo</h2></div>
       <p class="lead">Fazem a rotina junto, sem moedas.</p>
       <div class="list">${adults.map(k => `<div class="item ${k.active ? '' : 'off'}"><div class="ic" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</div>
@@ -1883,6 +1884,7 @@ async function adminKids(pane, refresh) {
       <p class="hint">Com tempo: alguém tocou em "Parar" no GameTask e usou jogos ou vídeos até o bloqueio voltar. Sem tempo: mexeram na proteção contra desinstalar. Se quiser, desconte o tempo na Carteira.</p></section>`);
   }).catch(() => {});
   $$('[data-apps]', pane).forEach(b => b.onclick = () => { sfx.tap(); appsDay(kids.find(k => k.id == b.dataset.apps)); });
+  $$('[data-snap]', pane).forEach(b => b.onclick = () => { sfx.tap(); snapNow(kids.find(k => k.id == b.dataset.snap)); });
   // quem digitou o PIN de cada filho (foto da câmera da frente), últimos 7 dias
   api('GET', '/admin/pin-photos').then(list => {
     if (!list.length) return;
@@ -2465,6 +2467,37 @@ function pcWizard(after) {
 }
 
 // O que a criança fez no computador num dia: total, o que mais usou e a linha do tempo (hora, duração, título)
+// "Ver agora": pede ao celular do filho um print da tela e uma foto da câmera da frente; mostra os últimos 7 dias
+function snapNow(kid) {
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  let tick = 0, waiting = 0;
+  const cache = {};
+  const close = () => { clearInterval(tick); bg.remove(); };
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+  bg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  const when = (ms) => new Date(+ms).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const img = async (id, k) => cache[id + k] ??= (await api('GET', `/admin/snaps/${id}/${k}`).catch(() => ({}))).src || '';
+  const paint = async () => {
+    const list = await api('GET', `/admin/snaps?kid=${kid.id}`);
+    const first = list[0], wait = waiting && first?.id === waiting && !(first.shot && first.face) && Date.now() - first.at < 120e3;
+    bg.innerHTML = `<div class="sheet pc-day snap-s" role="dialog" aria-label="Ver agora: ${esc(kid.name)}">
+      <div class="pc-head"><h2 class="d">${esc(kid.name)} agora</h2><button type="button" class="btn ghost round" data-x aria-label="Fechar">${SVG.x}</button></div>
+      <button type="button" class="btn green snap-go" data-go ${wait ? 'disabled' : ''}>${wait ? 'Esperando o celular…' : 'Ver agora'}</button>
+      <p class="hint">O celular recebe o pedido em poucos segundos, tira um print da tela e uma foto com a câmera da frente. Precisa estar ligado, com internet e com o GameTask ativo. Ficam 7 dias.</p>
+      <div class="snap-list">${list.map(s => `<div class="snap-row"><span class="pc-t num">${when(s.at)}</span><div class="snap-imgs">
+        ${s.shot ? `<button type="button" class="photo-cell" data-im="${s.id}/shot"><img alt="Print da tela"></button>` : ''}${s.face ? `<button type="button" class="photo-cell" data-im="${s.id}/face"><img alt="Câmera da frente"></button>` : ''}
+        ${!s.shot && !s.face ? `<small class="muted">${Date.now() - s.at < 120e3 ? 'esperando…' : 'o celular não respondeu'}</small>` : ''}</div></div>`).join('') || zero('phone', 'Nenhum pedido ainda.')}</div></div>`;
+    $('[data-x]', bg).onclick = close;
+    $('[data-go]', bg).onclick = guard(async () => { waiting = (await api('POST', `/admin/kids/${kid.id}/snap`, {})).id; await paint(); });
+    $$('[data-im]', bg).forEach(async (b) => {
+      const [id, k] = b.dataset.im.split('/'), src = await img(id, k); if (!src) return b.remove();
+      b.querySelector('img').src = src; b.onclick = () => { sfx.tap(); photoBig(src, `${kid.name} · ${k === 'shot' ? 'tela' : 'câmera'}`); };
+    });
+    if (waiting && !wait) waiting = 0;
+  };
+  tick = setInterval(() => { if (waiting && bg.isConnected) paint().catch(() => {}); }, 3000);
+  document.body.append(bg); paint().catch(e => { close(); toast(plainErr(e), true); });
+}
 // O que o filho fez no celular num dia: cada app, por quanto tempo, e quando o GameTask ficou sem sinal
 function appsDay(kid) {
   let d = ymd(new Date());

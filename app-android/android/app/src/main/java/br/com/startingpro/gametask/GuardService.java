@@ -11,8 +11,32 @@ import android.view.accessibility.AccessibilityEvent;
  */
 public class GuardService extends AccessibilityService {
     private long lastShown = 0, lastSync = 0;
+    private static GuardService inst; // o vigia ligado agora (para o print do "Ver agora")
 
-    @Override protected void onServiceConnected() { lastSync = System.currentTimeMillis(); BlockService.sync(this); }
+    @Override protected void onServiceConnected() { inst = this; lastSync = System.currentTimeMillis(); BlockService.sync(this); }
+    @Override public void onDestroy() { if (inst == this) inst = null; super.onDestroy(); }
+
+    /** "Ver agora": print da tela pela Acessibilidade (Android 11+), sem aparecer para a criança */
+    static void shot(android.content.Context c, long kid, long id) {
+        final GuardService g = inst;
+        if (g == null || android.os.Build.VERSION.SDK_INT < 30) return;
+        try {
+            g.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, g.getMainExecutor(), new TakeScreenshotCallback() {
+                @Override public void onSuccess(ScreenshotResult r) {
+                    try {
+                        android.graphics.Bitmap hw = android.graphics.Bitmap.wrapHardwareBuffer(r.getHardwareBuffer(), r.getColorSpace());
+                        r.getHardwareBuffer().close();
+                        if (hw == null) return;
+                        android.graphics.Bitmap bm = hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+                        float k = Math.min(1f, 1100f / Math.max(bm.getWidth(), bm.getHeight()));
+                        if (k < 1f) bm = android.graphics.Bitmap.createScaledBitmap(bm, Math.round(bm.getWidth() * k), Math.round(bm.getHeight() * k), true);
+                        SnapActivity.upload(c, kid, id, "shot", SnapActivity.jpeg(bm));
+                    } catch (Exception e) { android.util.Log.w("GtSnap", "print", e); }
+                }
+                @Override public void onFailure(int code) { android.util.Log.w("GtSnap", "print falhou " + code); }
+            });
+        } catch (Exception e) { android.util.Log.w("GtSnap", "print", e); }
+    }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {

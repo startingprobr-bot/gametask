@@ -717,6 +717,15 @@ const step = (m) => console.log('✔', m);
     assert.equal((await ok('GET', '/api/admin/kids')).find(k => k.id === eva).dev.on, true);
     assert.ok(Array.isArray((await ok('GET', `/api/admin/apps?kid=${eva}`)).events));
     assert.equal((await api('GET', '/api/admin/apps?kid=9999')).status, 404);
+    // "Ver agora": os pais pedem, o celular recebe o pedido no /screen e envia o print e a foto
+    const snId = (await ok('POST', `/api/admin/kids/${eva}/snap`, {})).id;
+    assert.equal((await ok('GET', `/api/kids/${eva}/screen`)).snap, snId);
+    const snJpg = Buffer.from([0xFF, 0xD8, ...Array(1500).fill(5)]);
+    const snUp = (k, b) => fetch(BASE + `/api/kids/${eva}/snap/${snId}?k=${k}`, { method: 'POST', headers: { 'content-type': 'text/plain', cookie }, body: b.toString('base64') }).then(r => r.status);
+    assert.equal(await snUp('shot', Buffer.alloc(1500, 1)), 400); assert.equal(await snUp('shot', snJpg), 200); assert.equal(await snUp('face', snJpg), 200);
+    assert.equal((await ok('GET', `/api/kids/${eva}/screen`)).snap, 0);
+    const snRow = (await ok('GET', `/api/admin/snaps?kid=${eva}`))[0]; assert.ok(snRow.shot && snRow.face);
+    assert.ok(Buffer.from((await ok('GET', `/api/admin/snaps/${snId}/face`)).src.split(',')[1], 'base64').equals(snJpg));
     assert.equal((await api('POST', `/api/admin/kids/9999/lock`, { locked: true })).status, 404);
     assert.equal((await ok('POST', `/api/admin/kids/${eva}/lock`, { locked: true })).locked, true);
     let sc = (await ok('GET', `/api/kids/${eva}/screen`)); assert.equal(sc.locked, true); assert.equal(sc.running.length, 0);

@@ -50,6 +50,14 @@
             android:turnScreenOn="true"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <!-- "Ver agora" dos pais: tela invisível que só tira a foto da câmera da frente e fecha -->
+        <activity
+            android:name=".SnapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Bloqueio de apps: vigia + tela de bloqueio -->
         <service
             android:name=".BlockService"

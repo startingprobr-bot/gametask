@@ -22,6 +22,23 @@ router.get('/apps', wrap(async (req, res) => {
   const { devOf, usingOf } = require('./kid');
   res.json({ dev: devOf(k.id), using: usingOf(k.id), events });
 }));
+// "Ver agora": os pais pedem o print da tela e a foto da câmera da frente do celular do filho
+router.post('/kids/:id(\\d+)/snap', wrap(async (req, res) => {
+  const [[k]] = await pool.query('SELECT id FROM kids WHERE id=? AND family_id=?', [+req.params.id, req.fid]);
+  if (!k) return res.status(404).json({ error: 'Filho não encontrado' });
+  const [r] = await pool.query('INSERT INTO snaps (family_id,kid_id,at) VALUES (?,?,?)', [req.fid, k.id, Date.now()]);
+  res.json({ id: r.insertId });
+}));
+router.get('/snaps', wrap(async (req, res) => {
+  const [rows] = await pool.query(`SELECT id, at, shot IS NOT NULL shot, face IS NOT NULL face FROM snaps
+    WHERE family_id=? AND kid_id=? AND at>? ORDER BY at DESC LIMIT 40`, [req.fid, +req.query.kid, Date.now() - 7 * 86400e3]);
+  res.json(rows.map(r => ({ ...r, shot: !!r.shot, face: !!r.face })));
+}));
+router.get('/snaps/:id(\\d+)/:k(shot|face)', wrap(async (req, res) => {
+  const [[p]] = await pool.query(`SELECT ${req.params.k} img FROM snaps WHERE id=? AND family_id=?`, [+req.params.id, req.fid]);
+  if (!p?.img) return res.status(404).json({ error: 'Imagem não encontrada' });
+  res.set('Cache-Control', 'private, no-store').json({ src: 'data:image/jpeg;base64,' + p.img.toString('base64') });
+}));
 // Quem digitou o PIN de cada filho nos últimos 7 dias (foto da câmera da frente)
 router.get('/pin-photos', wrap(async (req, res) => {
   const [rows] = await pool.query(`SELECT p.id, p.at, p.kid_id, k.name FROM pin_photos p JOIN kids k ON k.id=p.kid_id

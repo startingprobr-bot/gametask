@@ -166,6 +166,10 @@ const SCHEMA = [
 `CREATE TABLE IF NOT EXISTS pin_photos (
   id INT AUTO_INCREMENT PRIMARY KEY, family_id INT NOT NULL, kid_id INT NOT NULL, at BIGINT NOT NULL, img MEDIUMBLOB NOT NULL,
   INDEX(family_id, at))`,
+// "Ver agora" dos pais: print da tela e foto da câmera da frente do celular da criança; 7 dias
+`CREATE TABLE IF NOT EXISTS snaps (
+  id INT AUTO_INCREMENT PRIMARY KEY, family_id INT NOT NULL, kid_id INT NOT NULL, at BIGINT NOT NULL,
+  shot MEDIUMBLOB NULL, face MEDIUMBLOB NULL, INDEX(family_id, kid_id, at))`,
 // Histórico do celular da criança: cada app usado (at em ms) e os períodos em que o GameTask ficou sem sinal (app NULL)
 `CREATE TABLE IF NOT EXISTS app_log (
   id INT AUTO_INCREMENT PRIMARY KEY, family_id INT NOT NULL, kid_id INT NOT NULL, day DATE NOT NULL, at BIGINT NOT NULL,

@@ -269,7 +269,19 @@ router.get('/kids/:id/screen', async (req, res) => {
   await logApp(req.fid, kid.id, app, ['game', 'video'].includes(g) ? g : '').catch(() => {});
   const running = kid.locked ? [] : (await kidTime(req.fid, kid)).filter(t => t.run !== null)
     .map(t => ({ reward_id: t.id, secs: Math.max(0, Math.floor(t.left * 60 - t.run)) }));
-  res.json({ locked: kid.locked, running });
+  // pedido "Ver agora" dos pais ainda sem imagem (até 2 min): o celular tira o print e a foto e envia
+  const [[sn]] = await pool.query('SELECT id FROM snaps WHERE kid_id=? AND at>? AND shot IS NULL AND face IS NULL ORDER BY id DESC LIMIT 1', [kid.id, Date.now() - 120e3]);
+  res.json({ locked: kid.locked, running, snap: sn?.id || 0 });
+});
+// imagem do "Ver agora": k=shot (print da tela) ou k=face (câmera da frente), JPEG em base64
+router.post('/kids/:id/snap/:sid', require('express').text({ type: 'text/plain', limit: '2mb' }), async (req, res) => {
+  const kid = await ownKid(req, res); if (!kid) return;
+  const img = typeof req.body === 'string' ? Buffer.from(req.body, 'base64') : null;
+  if (!img || img.length < 1000 || img[0] !== 0xFF || img[1] !== 0xD8) return res.status(400).json({ error: 'Imagem inválida' });
+  const col = req.query.k === 'face' ? 'face' : 'shot';
+  const [r] = await pool.query(`UPDATE snaps SET ${col}=? WHERE id=? AND kid_id=? AND at>?`, [img, +req.params.sid, kid.id, Date.now() - 600e3]);
+  if (!r.affectedRows) return res.status(404).json({ error: 'Pedido não encontrado' });
+  res.json({ ok: true });
 });
 
 // O app Android voltou depois de ficar parado e viu que a criança usou apps bloqueados nesse meio tempo
@@ -415,7 +427,7 @@ router.post('/kids/:id/tasks/:taskId/photo', require('express').text({ type: 'te
   res.json({ ok: true });
 });
 // à meia-noite as fotos do dia saem (confere a cada hora)
-setInterval(() => { pool.query('DELETE FROM task_photos WHERE day<?', [today()]).catch(() => {}); pool.query('DELETE FROM app_log WHERE day < CURDATE() - INTERVAL 14 DAY').catch(() => {}); pool.query('DELETE FROM pin_photos WHERE at < ?', [Date.now() - 7 * 86400e3]).catch(() => {}); }, 3600e3).unref();
+setInterval(() => { pool.query('DELETE FROM task_photos WHERE day<?', [today()]).catch(() => {}); pool.query('DELETE FROM app_log WHERE day < CURDATE() - INTERVAL 14 DAY').catch(() => {}); pool.query('DELETE FROM pin_photos WHERE at < ?', [Date.now() - 7 * 86400e3]).catch(() => {}); pool.query('DELETE FROM snaps WHERE at < ?', [Date.now() - 7 * 86400e3]).catch(() => {}); }, 3600e3).unref();
 
 // Anotação da missão de hoje (ex.: livro, capítulo e página). Vazia apaga a de hoje.
 router.post('/kids/:id/tasks/:taskId/note', async (req, res) => {

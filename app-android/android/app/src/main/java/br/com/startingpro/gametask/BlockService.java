@@ -205,6 +205,8 @@ public class BlockService extends Service {
                 try (java.io.InputStream in = c.getInputStream()) { byte[] b = new byte[2048]; int n; while ((n = in.read(b)) > 0) bo.write(b, 0, n); }
                 org.json.JSONObject r = new org.json.JSONObject(bo.toString("UTF-8"));
                 BlockStore.setLocked(ctx, r.optBoolean("locked", false));
+                long snap = r.optLong("snap", 0);
+                if (snap > 0) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> SnapActivity.start(ctx, kid, snap)); // "Ver agora" dos pais
                 org.json.JSONObject map = BlockStore.map(ctx), allowed = new org.json.JSONObject();
                 org.json.JSONArray run = r.optJSONArray("running");
                 long now = System.currentTimeMillis();
