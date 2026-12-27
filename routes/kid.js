@@ -263,7 +263,8 @@ router.get('/sound/end', async (req, res) => {
 router.get('/kids/:id/screen', async (req, res) => {
   const kid = await ownKid(req, res); if (!kid) return;
   // o celular da criança conta qual app está na tela (aparece no card dela)
-  const app = String(req.query.app || '').trim().slice(0, 60), g = String(req.query.g || '');
+  let app = String(req.query.app || '').trim().slice(0, 60); const g = String(req.query.g || '');
+  if (/tela inicial|launcher|one ui home|p[aá]gina inicial/i.test(app)) app = ''; // tela inicial do aparelho não é uso
   if (app) usingNow.set(kid.id, { app, g: ['game', 'video'].includes(g) ? g : '', at: Date.now() }); else usingNow.delete(kid.id);
   await logApp(req.fid, kid.id, app, ['game', 'video'].includes(g) ? g : '').catch(() => {});
   const running = kid.locked ? [] : (await kidTime(req.fid, kid)).filter(t => t.run !== null)

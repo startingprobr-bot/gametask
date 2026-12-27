@@ -1602,9 +1602,16 @@ html:has(.admin) .tasks-box #tl .item{padding:9px 10px 9px 6px;gap:8px}
 .hero .using .tm{flex-basis:100%;padding-left:34px;font-size:13px}
 /* números do card quebram de linha em vez de vazar */
 .hero .plate small{flex-wrap:wrap;row-gap:2px}
-/* GameTask ligado (verde) ou sem sinal (cinza) no celular da criança */
-.dev-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#9aa3b8;margin-right:6px;vertical-align:middle;box-shadow:0 0 0 2px #fff}
-.dev-dot.on{background:#22c55e}
+
 .kid-dev{display:inline-flex;align-items:center;font-size:13px!important;color:var(--ink-soft)}
 .pc-ev.k-off{background:#fff3f3}
 .pc-total .warn{color:#d33}
+
+/* card: GameTask do celular ligado = borda verde */
+.hero.online{box-shadow:0 0 0 3px #22c55e,0 4px 0 var(--navy),var(--drop)}
+/* botão "i" das explicações no painel dos pais */
+.info-b{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-left:6px;padding:0;border:0;border-radius:50%;background:none;color:var(--ink-soft);cursor:pointer;vertical-align:middle;flex:none}
+.info-b svg{width:20px;height:20px}
+.info-b[aria-expanded="true"]{color:var(--navy)}
+.rb svg{width:22px;height:22px}
+.kid-av.online{box-shadow:0 0 0 3px #22c55e}

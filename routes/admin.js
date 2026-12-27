@@ -18,13 +18,13 @@ router.get('/apps', wrap(async (req, res) => {
   const [[k]] = await pool.query('SELECT id FROM kids WHERE id=? AND family_id=?', [+req.query.kid, req.fid]);
   if (!k) return res.status(404).json({ error: 'Filho não encontrado' });
   const d = /^\d{4}-\d{2}-\d{2}$/.test(req.query.d || '') ? req.query.d : today();
-  const [events] = await pool.query('SELECT at,secs,app,g FROM app_log WHERE kid_id=? AND family_id=? AND day=? AND (secs>=10 OR app IS NULL) ORDER BY at', [k.id, req.fid, d]);
+  const [events] = await pool.query('SELECT at,secs,app,g FROM app_log WHERE kid_id=? AND family_id=? AND day=? AND (secs>=10 OR app IS NULL OR at > ?) ORDER BY at', [k.id, req.fid, d, Date.now() - 60000]); // o app de agora aparece mesmo com poucos segundos
   const { devOf, usingOf } = require('./kid');
   res.json({ dev: devOf(k.id), using: usingOf(k.id), events });
 }));
 // Quem digitou o PIN de cada filho nos últimos 7 dias (foto da câmera da frente)
 router.get('/pin-photos', wrap(async (req, res) => {
-  const [rows] = await pool.query(`SELECT p.id, p.at, k.name FROM pin_photos p JOIN kids k ON k.id=p.kid_id
+  const [rows] = await pool.query(`SELECT p.id, p.at, p.kid_id, k.name FROM pin_photos p JOIN kids k ON k.id=p.kid_id
     WHERE p.family_id=? AND p.at > ? ORDER BY p.at DESC LIMIT 60`, [req.fid, Date.now() - 7 * 86400e3]);
   res.json(rows);
 }));

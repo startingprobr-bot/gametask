@@ -42,6 +42,9 @@ const LEGACY = { '🦊': 'fox', '🐱': 'cat', '🐶': 'dog', '🦄': 'unicorn',
 const slug = (v, fb = 'star') => KNOWN.has(v) ? v : (LEGACY[v] || fb);
 const im = (v, cls = '', fb) => `<img src="/img/3d/${slug(v, fb)}.png" alt="" class="${cls}" decoding="async">`;
 const SVG = {
+  hist: '<svg viewBox="0 0 24 24" fill="none" stroke="#d32f2f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a8 8 0 1 0 2.4-5.7L4 9"/><path d="M4 4.5V9h4.5"/><path d="M12 7.5V12l3.2 2.2"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.4v.2"/></svg>',
   redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 11-2.5-5.8M20 4v5h-5"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -1364,14 +1367,12 @@ function usingHtml(k) {
   const ico = t ? im(t.icon, '', 'game') : im(k.using.g === 'video' ? 'tv' : k.using.g === 'game' ? 'game' : 'phone');
   return `<div class="using">${ico}<b title="${esc(name)}">${esc(name)}</b>${t ? `<span class="tm"><i class="live"></i><span class="num" data-clock="${k.id}:${t.id}">${mmss(clockLeft(k.id, t))}</span></span>` : ''}</div>`;
 }
-// GameTask do celular da criança: ligado (conferiu há menos de 1 min) ou sem sinal desde tal hora
-const devDot = (dev) => dev ? `<i class="dev-dot ${dev.on ? 'on' : ''}" title="${dev.on ? 'GameTask ligado no celular' : 'GameTask sem sinal desde ' + new Date(dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}"></i>` : '';
 function drawPlayers(me, kids, calm) {
   app.innerHTML = `<div class="lobby${calm ? ' calm' : ''}"><div class="rays"></div>
     <div class="lobby-head"><div class="lh-l">${callBtnHtml()}</div><h1 class="d stroke">GameTask</h1><div class="lh-r">${sndBtnHtml()}</div></div>
     <div class="wrap">
-      ${kids.length ? `<div class="roster">${kids.map(k => `<button class="hero" data-id="${k.id}" style="--c:${esc(k.color)}" aria-label="Jogar como ${esc(k.name)}">
-        ${k.msgs ? `<span class="msg-badge" aria-label="Recado novo">${im('bell')}</span>` : ''}${im(k.avatar, 'art', 'fox')}${usingHtml(k)}<div class="plate"><div class="d stroke-sm">${devDot(k.dev)}${esc(k.name)}</div><small>${k.adult ? '' : `${im('coin')}<b class="num">${num(k.coins)}</b><i class="dot"></i>`}${im('check')}<b class="num">${k.done}/${k.total}</b>${k.pc?.secs >= 60 ? `<i class="dot"></i>${im('laptop')}<b class="num" title="No computador hoje">${hm(k.pc.secs)}</b>` : ''}</small><div class="mini"><i style="width:${k.total ? k.done / k.total * 100 : 0}%"></i></div></div></button>`).join('')}</div>`
+      ${kids.length ? `<div class="roster">${kids.map(k => `<button class="hero${k.dev?.on ? ' online' : ''}" data-id="${k.id}" style="--c:${esc(k.color)}" aria-label="Jogar como ${esc(k.name)}">
+        ${k.msgs ? `<span class="msg-badge" aria-label="Recado novo">${im('bell')}</span>` : ''}${im(k.avatar, 'art', 'fox')}${usingHtml(k)}<div class="plate"><div class="d stroke-sm">${esc(k.name)}</div><small>${k.adult ? '' : `${im('coin')}<b class="num">${num(k.coins)}</b>`}${k.pc?.secs >= 60 ? `<i class="dot"></i>${im('laptop')}<b class="num" title="No computador hoje">${hm(k.pc.secs)}</b>` : ''}</small><div class="mini"><i style="width:${k.total ? k.done / k.total * 100 : 0}%"></i></div></div></button>`).join('')}</div>`
       : `<div class="empty">${im('people')}<p class="d">Peça para um adulto cadastrar os jogadores.</p></div>`}
       <div class="parent-door"><button class="btn ghost sm" id="adm">${im('lock')} Painel dos pais</button></div>
       ${NATIVE && GtAlarm?.appInfo ? '<div class="upd-row"><button type="button" class="upd-link" id="upd">Atualizar app</button></div>' : ''}
@@ -1864,8 +1865,8 @@ async function adminPending(pane, refresh) {
 async function adminKids(pane, refresh) {
   const all = await api('GET', '/admin/kids'), kids = all.filter(k => !k.adult), adults = all.filter(k => k.adult);
   pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Filhos</h2><div class="btns">${NATIVE || WEB_TOK ? `<button class="btn ghost round rb" id="callAny" aria-label="Ligar" title="Ligar">${SVG.phone}</button>` : ''}${kids.filter(k => k.active).length > 1 ? `<button class="btn ghost round rb" id="msgAll" aria-label="Recado para todos" title="Recado para todos">${SVG.mega}</button>` : ''}<button class="btn green round rb" id="new" aria-label="Adicionar filho" title="Adicionar filho">${SVG.plus}</button></div></div>
-    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${esc(k.name)}</b>${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}${k.active && k.dev ? `<small class="kid-dev">${devDot(k.dev)}${k.dev.on ? 'GameTask ligado' : 'sem sinal desde ' + new Date(k.dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
-      <div class="kid-act">${k.active ? `<button class="btn ghost round rb" data-apps="${k.id}" aria-label="O que ${esc(k.name)} fez no celular" title="Histórico do celular">${im('clock')}</button>` : ''}${k.active ? `<button class="btn ghost round rb" data-msg="${k.id}" aria-label="Recado para ${esc(k.name)}" title="Recado">${SVG.mega}</button>` : ''}${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} round rb" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}<button class="btn ghost round rb" data-e="${k.id}" aria-label="Editar ${esc(k.name)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
+    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av${k.active && k.dev?.on ? ' online' : ''}" style="background:${esc(k.color)}33" ${k.active && k.dev?.on ? 'title="GameTask ligado no celular"' : ''}>${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${esc(k.name)}</b>${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}${k.active && k.dev && !k.dev.on ? `<small class="kid-dev">sem sinal desde ${new Date(k.dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
+      <div class="kid-act">${k.active ? `<button class="btn ghost round rb" data-apps="${k.id}" aria-label="O que ${esc(k.name)} fez no celular" title="Histórico do celular">${SVG.hist}</button>` : ''}${k.active ? `<button class="btn ghost round rb" data-msg="${k.id}" aria-label="Recado para ${esc(k.name)}" title="Recado">${SVG.mega}</button>` : ''}${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} round rb" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}<button class="btn ghost round rb" data-e="${k.id}" aria-label="Editar ${esc(k.name)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
     ${adults.length ? `<section class="box"><div class="box-h"><h2 class="d">Adultos no jogo</h2></div>
       <p class="lead">Fazem a rotina junto, sem moedas.</p>
       <div class="list">${adults.map(k => `<div class="item ${k.active ? '' : 'off'}"><div class="ic" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</div>
@@ -1876,7 +1877,7 @@ async function adminKids(pane, refresh) {
     if (!list.length) return;
     const by = {}; for (const b of list.filter(b => b.secs > 0)) { const x = by[b.name] || (by[b.name] = { n: 0, secs: 0 }); x.n++; x.secs += b.secs; }
     const when = (s) => { const d = new Date(s); return `${d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' })} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
-    pane.insertAdjacentHTML('beforeend', `<section class="box bypass-box"><div class="box-h"><h2 class="d">${im('lock')}Bloqueio desligado</h2></div>
+    pane.insertAdjacentHTML('beforeend', `<section class="box bypass-box"><div class="box-h"><h2 class="d">Bloqueio desligado</h2></div>
       <p class="lead">${Object.keys(by).length ? '' : 'Mexeram na proteção do GameTask.'}${Object.entries(by).map(([n, x]) => `<b>${esc(n)}</b>: ${pl(x.n, 'vez', 'vezes')}, ${hm(x.secs)} sem bloqueio`).join(' · ')} <span class="muted">(últimos 7 dias)</span></p>
       <div class="list">${list.map(b => `<div class="item"><div class="grow"><div class="t">${esc(b.name)} · ${when(b.started_at)}${b.secs ? ' · ' + hm(b.secs) : ''}</div><div class="s">${esc(b.apps || 'app bloqueado')}</div></div></div>`).join('')}</div>
       <p class="hint">Com tempo: alguém tocou em "Parar" no GameTask e usou jogos ou vídeos até o bloqueio voltar. Sem tempo: mexeram na proteção contra desinstalar. Se quiser, desconte o tempo na Carteira.</p></section>`);
@@ -1886,14 +1887,22 @@ async function adminKids(pane, refresh) {
   api('GET', '/admin/pin-photos').then(list => {
     if (!list.length) return;
     const when = (ms) => new Date(+ms).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-    pane.insertAdjacentHTML('beforeend', `<section class="box"><div class="box-h"><h2 class="d">${im('camera')}Quem digitou o PIN</h2></div>
-      <p class="hint">A câmera da frente tira uma foto quando alguém digita o PIN de um filho. Ficam 7 dias.</p>
-      <div class="photos-today">${list.map(p => `<button type="button" class="photo-cell" data-pp="${p.id}" data-pt="PIN de ${esc(p.name)} · ${when(p.at)}"><img alt=""><span>${esc(p.name)} · ${when(p.at)}</span></button>`).join('')}</div></section>`);
-    $$('[data-pp]', pane).forEach(async (b) => {
-      const src = (await api('GET', `/admin/pin-photos/${b.dataset.pp}`).catch(() => ({}))).src;
-      if (!src) return b.remove();
-      b.querySelector('img').src = src; b.onclick = () => { sfx.tap(); photoBig(src, b.dataset.pt); };
-    });
+    for (const kid of kids) {
+      const mine = list.filter(p => p.kid_id === kid.id); if (!mine.length) continue;
+      const btn = document.createElement('button');
+      btn.className = 'btn ghost round rb'; btn.title = 'Quem digitou o PIN'; btn.setAttribute('aria-label', `Quem digitou o PIN de ${kid.name}`); btn.innerHTML = SVG.cam;
+      $(`[data-apps="${kid.id}"]`, pane)?.after(btn);
+      btn.onclick = () => {
+        sfx.tap();
+        const bg = sheet(`PIN de ${kid.name}`, `<p class="hint">A câmera da frente tira uma foto quando alguém digita o PIN. Ficam 7 dias.</p><div class="photos-today">${mine.map(p => `<button type="button" class="photo-cell" data-pp="${p.id}" data-pt="PIN de ${esc(kid.name)} · ${when(p.at)}"><img alt=""><span>${when(p.at)}</span></button>`).join('')}</div>`, null, { saveLabel: '' });
+        const sv = bg.querySelector('.actions .btn:not([data-x])'); if (sv) sv.hidden = true;
+        $$('[data-pp]', bg).forEach(async (b) => {
+          const src = (await api('GET', `/admin/pin-photos/${b.dataset.pp}`).catch(() => ({}))).src;
+          if (!src) return b.remove();
+          b.querySelector('img').src = src; b.onclick = () => { sfx.tap(); photoBig(src, b.dataset.pt); };
+        });
+      };
+    }
   }).catch(() => {});
   // filho com computador ligado: botão que abre o que ele fez no computador
   api('GET', '/admin/pc').then(pcs => {
@@ -2472,15 +2481,14 @@ function appsDay(kid) {
     const top = Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 5);
     const ico = (g) => im(g === 'video' ? 'tv' : g === 'game' ? 'game' : 'phone');
     bg.innerHTML = `<div class="sheet pc-day" role="dialog" aria-label="${esc(kid.name)} no celular">
-      <div class="pc-head"><h2 class="d">${im('phone')}${esc(kid.name)} no celular</h2><button type="button" class="btn ghost round" data-x aria-label="Fechar">${SVG.x}</button></div>
-      <div class="pc-free"><div class="grow"><b>${devDot(r.dev)}${!r.dev ? 'O GameTask ainda não conferiu' : r.dev.on ? (r.using ? 'Agora: ' + esc(r.using.app) : 'GameTask ligado') : 'GameTask sem sinal desde ' + hhmm(r.dev.at)}</b>
-        <small>${r.dev && !r.dev.on ? 'Tablet desligado, sem internet ou o GameTask foi parado' : 'Confere a cada poucos segundos'}</small></div></div>
+      <div class="pc-head"><h2 class="d">${esc(kid.name)} no celular</h2><button type="button" class="btn ghost round" data-x aria-label="Fechar">${SVG.x}</button></div>
+      <div class="pc-free"><div class="grow"><b>${!r.dev ? 'O GameTask ainda não conferiu' : r.dev.on ? (r.using ? 'Agora: ' + esc(r.using.app) : 'GameTask ligado') : 'GameTask sem sinal desde ' + hhmm(r.dev.at)}</b></div></div>
       <div class="pc-nav"><button type="button" class="btn ghost round" data-prev aria-label="Dia anterior">‹</button><b>${dayName(d)}</b><button type="button" class="btn ghost round" data-next aria-label="Dia seguinte" ${d >= ymd(new Date()) ? 'disabled' : ''}>›</button></div>
       <div class="pc-total"><b class="num">${hm(ev.reduce((s, e) => s + e.secs, 0))}</b><span>${top.map(([a, s]) => `${esc(a)} ${hm(s)}`).join(' · ') || 'Nada usado neste dia'}${off.length ? ` · <b class="warn">${pl(off.length, 'vez', 'vezes')} sem sinal</b>` : ''}</span></div>
       <div class="pc-line">${r.events.map(e => e.app
         ? `<div class="pc-ev k-${e.g || 'other'}"><span class="pc-t num">${hhmm(e.at)}</span>${ico(e.g)}<div class="grow"><b>${esc(e.app)}</b></div><span class="num pc-d">${hm(e.secs)}</span></div>`
         : `<div class="pc-ev k-off"><span class="pc-t num">${hhmm(e.at)}</span>${im('lock')}<div class="grow"><b>GameTask sem sinal</b><small>até ${hhmm(+e.at + e.secs * 1000)}</small></div><span class="num pc-d">${hm(e.secs)}</span></div>`).join('') || zero('phone', 'Nada registrado neste dia.')}</div>
-      <p class="hint">Guarda os últimos 14 dias. "Sem sinal": o GameTask passou mais de 3 minutos sem conferir. Pode ser o tablet desligado ou sem internet, ou alguém ter parado o GameTask.</p></div>`;
+      <p class="hint">O GameTask do celular confere a cada poucos segundos e guarda os últimos 14 dias. "Sem sinal" é quando ele passou mais de 3 minutos sem conferir: pode ser o tablet desligado ou sem internet, ou alguém ter parado o GameTask.</p></div>`;
     $('[data-x]', bg).onclick = close;
     $('[data-prev]', bg).onclick = () => { d = shift(d, -1); paint(); };
     $('[data-next]', bg).onclick = () => { d = shift(d, 1); paint(); };
@@ -3486,3 +3494,18 @@ async function viewReset(token) {
     catch (er) { $('#err').textContent = er.message; btn.disabled = false; sfx.bad(); }
   };
 }
+
+// Painel dos pais: as explicações (p.hint) ficam escondidas atrás de um botão "i" no título da caixa ou no item de cima
+function infoize(root) {
+  for (const h of root.querySelectorAll('p.hint:not([data-i])')) {
+    h.dataset.i = '1';
+    const sec = h.parentElement?.closest('section, .sheet, .pc-day'), head = sec?.querySelector(':scope > .box-h h2, :scope > .pc-head h2, :scope > h2, :scope > .sheet-h h2');
+    const at = head && !head.querySelector('.info-b') ? head : h.previousElementSibling;
+    if (!at || at.matches('input, select, textarea, .list, .photos-today, .pc-line, img')) continue;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'info-b'; b.setAttribute('aria-label', 'Explicação'); b.setAttribute('aria-expanded', 'false'); b.innerHTML = SVG.info;
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); h.hidden = !h.hidden; b.setAttribute('aria-expanded', String(!h.hidden)); };
+    h.hidden = true; at.append(b);
+  }
+}
+new MutationObserver(() => { for (const r of document.querySelectorAll('.admin, .pc-day, .sheet')) infoize(r); }).observe(document.body, { childList: true, subtree: true });
