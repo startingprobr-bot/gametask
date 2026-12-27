@@ -45,7 +45,9 @@ public class SnapActivity extends Activity {
                 if (info.facing == android.hardware.Camera.CameraInfo.CAMERA_FACING_FRONT) { front = i; break; }
             }
             if (front < 0) { finish(); return; }
-            final int rot = info.orientation;
+            // quanto girar a foto para ficar em pé: sensor da câmera da frente + quanto a tela está girada
+            int disp = ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRotation() * 90;
+            final int rot = (info.orientation + disp) % 360;
             cam = android.hardware.Camera.open(front);
             cam.setPreviewTexture(new android.graphics.SurfaceTexture(10));
             cam.startPreview();
@@ -71,7 +73,7 @@ public class SnapActivity extends Activity {
     private static byte[] fix(byte[] data, int rot) {
         try {
             Bitmap bm = BitmapFactory.decodeByteArray(data, 0, data.length);
-            Matrix m = new Matrix(); m.postRotate(360 - rot); m.postScale(-1, 1);
+            Matrix m = new Matrix(); m.postRotate(rot); m.postScale(-1, 1);
             float k = Math.min(1f, 900f / Math.max(bm.getWidth(), bm.getHeight())); m.postScale(k, k);
             return jpeg(Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true));
         } catch (Exception e) { return null; }

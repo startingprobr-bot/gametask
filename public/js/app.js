@@ -42,6 +42,11 @@ const LEGACY = { '🦊': 'fox', '🐱': 'cat', '🐶': 'dog', '🦄': 'unicorn',
 const slug = (v, fb = 'star') => KNOWN.has(v) ? v : (LEGACY[v] || fb);
 const im = (v, cls = '', fb) => `<img src="/img/3d/${slug(v, fb)}.png" alt="" class="${cls}" decoding="async">`;
 const SVG = {
+  chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  lockL: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>',
+  laptop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+  histL: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a8 8 0 1 0 2.4-5.7L4 9"/><path d="M4 4.5V9h4.5"/><path d="M12 7.5V12l3.2 2.2"/></svg>',
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   hist: '<svg viewBox="0 0 24 24" fill="none" stroke="#d32f2f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a8 8 0 1 0 2.4-5.7L4 9"/><path d="M4 4.5V9h4.5"/><path d="M12 7.5V12l3.2 2.2"/></svg>',
   cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>',
@@ -1866,7 +1871,7 @@ async function adminPending(pane, refresh) {
 async function adminKids(pane, refresh) {
   const all = await api('GET', '/admin/kids'), kids = all.filter(k => !k.adult), adults = all.filter(k => k.adult);
   pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Filhos</h2><div class="btns">${NATIVE || WEB_TOK ? `<button class="btn ghost round rb" id="callAny" aria-label="Ligar" title="Ligar">${SVG.phone}</button>` : ''}${kids.filter(k => k.active).length > 1 ? `<button class="btn ghost round rb" id="msgAll" aria-label="Recado para todos" title="Recado para todos">${SVG.mega}</button>` : ''}<button class="btn green round rb" id="new" aria-label="Adicionar filho" title="Adicionar filho">${SVG.plus}</button></div></div>
-    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${k.active && k.dev?.on ? '<i class="dev-dot"></i>' : ''}${esc(k.name)}</b>${k.active && k.dev?.on && k.dev.where?.length ? `<small class="kid-dev">no ${esc(k.dev.where.join(', '))}</small>` : ''}${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}${k.active && k.dev && !k.dev.on ? `<small class="kid-dev">sem sinal desde ${new Date(k.dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
+    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}" data-open="${k.id}" role="button" tabindex="0" aria-label="${esc(k.name)}: opções"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${k.active && k.dev?.on ? '<i class="dev-dot"></i>' : ''}${esc(k.name)}</b>${k.active && k.dev?.on && k.dev.where?.length ? `<small class="kid-dev">no ${esc(k.dev.where.join(', '))}</small>` : ''}${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}${k.active && k.dev && !k.dev.on ? `<small class="kid-dev">sem sinal desde ${new Date(k.dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
       <div class="kid-act">${k.active ? `<button class="btn ghost round rb" data-apps="${k.id}" aria-label="O que ${esc(k.name)} fez no celular" title="Histórico do celular">${SVG.hist}</button>` : ''}${k.active ? `<button class="btn ghost round rb" data-msg="${k.id}" aria-label="Recado para ${esc(k.name)}" title="Recado">${SVG.mega}</button>` : ''}${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} round rb" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}<button class="btn ghost round rb" data-e="${k.id}" aria-label="Editar ${esc(k.name)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
     ${adults.length ? `<section class="box"><div class="box-h"><h2 class="d">Adultos no jogo</h2></div>
       <p class="lead">Fazem a rotina junto, sem moedas.</p>
@@ -1884,6 +1889,11 @@ async function adminKids(pane, refresh) {
       <p class="hint">Com tempo: alguém tocou em "Parar" no GameTask e usou jogos ou vídeos até o bloqueio voltar. Sem tempo: mexeram na proteção contra desinstalar. Se quiser, desconte o tempo na Carteira.</p></section>`);
   }).catch(() => {});
   $$('[data-apps]', pane).forEach(b => b.onclick = () => { sfx.tap(); appsDay(kids.find(k => k.id == b.dataset.apps)); });
+  $$('[data-open]', pane).forEach(r => {
+    if (!r.querySelector('.kid-chev')) r.insertAdjacentHTML('beforeend', `<span class="kid-chev">${SVG.chev}</span>`);
+    const go = (e) => { if (e.target.closest('.kid-act')) return; sfx.tap(); actSheet(r, all.find(k => k.id == r.dataset.open)); };
+    r.onclick = go; r.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e); } };
+  });
   // aparelhos agora: em qual aparelho cada um está, o app aberto, e o "Ver agora" de cada aparelho
   api('GET', '/admin/devices-now').then(devs => {
     if (!devs.length) return;
@@ -2478,6 +2488,22 @@ function pcWizard(after) {
 }
 
 // O que a criança fez no computador num dia: total, o que mais usou e a linha do tempo (hora, duração, título)
+// Ações de um filho numa lista (estilo iPhone): cada linha aciona o botão original, que continua escondido na linha
+function actSheet(row, k) {
+  const btns = [...row.querySelectorAll('.kid-act .btn')];
+  const icon = (b) => b.dataset.apps ? SVG.histL : b.dataset.msg ? SVG.mega : b.dataset.lock ? SVG.lockL : b.dataset.pcday ? SVG.laptop : b.dataset.e ? SVG.pen : (b.querySelector('svg')?.outerHTML || '');
+  const name = (b) => b.dataset.apps ? 'Histórico do celular' : b.dataset.msg ? 'Mandar recado' : b.dataset.lock ? (b.classList.contains('red') ? 'Liberar o tempo de tela' : 'Bloquear o tempo de tela') : b.dataset.pcday ? 'Computador' : b.dataset.e ? 'Editar' : (b.title || b.getAttribute('aria-label'));
+  const sum = row.querySelector('.kid-sum')?.textContent || '', where = row.querySelector('.kid-dev')?.textContent || '';
+  const bg = document.createElement('div'); bg.className = 'info-m-bg';
+  bg.innerHTML = `<div class="info-m act-m" role="dialog" aria-modal="true" aria-label="${esc(k.name)}"><i class="info-grab" aria-hidden="true"></i>
+    <div class="act-h"><span class="act-av" style="background:${esc(k.color)}26">${im(k.avatar, '', 'fox')}</span><div class="act-t"><b>${esc(k.name)}</b>${sum ? `<small>${esc(sum)}${where ? ' · ' + esc(where) : ''}</small>` : ''}</div></div>
+    <div class="act-list">${btns.map((b, i) => `<button type="button" class="act-row ${b.classList.contains('red') ? 'warn' : ''}" data-i="${i}"><span class="act-ic">${icon(b)}</span><span class="act-n">${esc(name(b))}</span><span class="act-go">${SVG.chev}</span></button>`).join('')}</div></div>`;
+  const close = () => { bg.classList.add('out'); setTimeout(() => bg.remove(), 200); document.removeEventListener('keydown', key); };
+  const key = (e) => { if (e.key === 'Escape') close(); };
+  bg.addEventListener('click', (e) => { const r = e.target.closest('.act-row'); if (e.target === bg) return close(); if (!r) return; close(); setTimeout(() => btns[+r.dataset.i].click(), 120); });
+  document.addEventListener('keydown', key);
+  document.body.append(bg);
+}
 // "Ver agora": pede ao celular do filho um print da tela e uma foto da câmera da frente; mostra os últimos 7 dias
 function snapNow(kid) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';

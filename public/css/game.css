@@ -1635,3 +1635,69 @@ html:has(.admin) .tasks-box #tl .item{padding:9px 10px 9px 6px;gap:8px}
 .snap-imgs{display:flex;gap:8px;flex-wrap:wrap}
 .snap-imgs .photo-cell{width:46%;max-width:220px}
 .snap-imgs .photo-cell img{width:100%;height:auto;aspect-ratio:auto;object-fit:contain;background:#000;border-radius:10px}
+
+/* ===== Painel dos pais, visual leve: letra fina, cartões brancos com sombra suave, ícones de linha ===== */
+html:has(.admin) body{background:#f4f6fb}
+html:has(.admin) .admin-body{font-weight:500;font-size:15px;color:#1f2a44}
+html:has(.admin) .admin-body .box-h h2,html:has(.admin) .admin-body h2.d{font-family:var(--body);font-weight:800;font-size:19px;letter-spacing:-.01em;color:#1f2a44}
+html:has(.admin) .admin-body .box{background:transparent;border:0;box-shadow:none;padding:6px 2px;margin-bottom:14px}
+html:has(.admin) .admin-body .box+.box{border-top:0;padding-top:6px;margin-top:4px}
+html:has(.admin) .admin-body .lead,html:has(.admin) .admin-body .hint{font-weight:500;color:#6b7590}
+html:has(.admin) .admin-body .list>.item,html:has(.admin) .admin-body .kid-rows>.kid-row{background:#fff;border:0;border-radius:0;box-shadow:none;padding:12px 14px;margin:0}
+html:has(.admin) .admin-body .list,html:has(.admin) .admin-body .kid-rows{background:#fff;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 2px 10px rgba(16,24,40,.06);overflow:hidden}
+html:has(.admin) .admin-body .list>.item+.item,html:has(.admin) .admin-body .kid-rows>.kid-row+.kid-row{border-top:1px solid #eef0f5}
+html:has(.admin) .admin-body .item .t,html:has(.admin) .admin-body .kid-id b{font-weight:700;font-size:16px;color:#1f2a44}
+html:has(.admin) .admin-body .item .s{font-weight:500;color:#7a849c}
+html:has(.admin) .admin-body .item .ic{border:0;box-shadow:none;background:#f1f3f9}
+html:has(.admin) .admin-body .btn.ghost{background:transparent;border:0;box-shadow:none;color:#3a4766}
+html:has(.admin) .admin-body .btn.ghost:hover{background:#eef1f8}
+html:has(.admin) .admin-body .btn.green,html:has(.admin) .admin-body .btn.red{border:0;box-shadow:none;font-family:var(--body);font-weight:800}
+html:has(.admin) .admin-body .box-h .btn.rb{width:38px;height:38px;min-width:38px;min-height:38px;flex-basis:38px}
+html:has(.admin) .admin-body .box-h .btn.ghost.rb{background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.08)}
+/* Filhos: linha limpa (foto, nome, resumo e a seta); as ações abrem numa lista */
+html:has(.admin) .admin-body .kid-row[data-open]{cursor:pointer;gap:12px}
+html:has(.admin) .admin-body .kid-row[data-open] .kid-act{display:none}
+html:has(.admin) .admin-body .kid-row[data-open]:active{background:#f6f8fc}
+html:has(.admin) .admin-body .kid-id .kid-av{flex-basis:44px;width:44px;height:44px;border-radius:50%;box-shadow:none}
+html:has(.admin) .admin-body .kid-id .kid-av img{width:32px;height:32px}
+html:has(.admin) .admin-body .kid-nm{gap:1px}
+html:has(.admin) .admin-body .kid-sum,html:has(.admin) .admin-body .kid-dev{font-weight:500!important;font-size:13px!important;color:#7a849c}
+html:has(.admin) .admin-body .kid-sum img{width:14px;height:14px}
+.kid-chev{display:flex;color:#b6bdcc;flex:none;margin-left:auto}
+.kid-chev svg{width:18px;height:18px}
+/* lista de ações (folha que sobe de baixo) */
+.act-m{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.act-h{display:flex;align-items:center;gap:12px;padding:2px 4px 14px}
+.act-av{display:flex;width:48px;height:48px;border-radius:50%;align-items:center;justify-content:center;flex:none}
+.act-av img{width:34px;height:34px}
+.act-t{display:flex;flex-direction:column;min-width:0}
+.act-t b{font-size:18px;font-weight:800;color:#1f2a44}
+.act-t small{font-size:13px;font-weight:500;color:#7a849c}
+.act-list{background:#f6f7fb;border-radius:14px;overflow:hidden}
+.act-row{display:flex;align-items:center;gap:12px;width:100%;padding:13px 14px;border:0;background:none;font:inherit;font-size:16px;font-weight:600;color:#1f2a44;text-align:left;cursor:pointer}
+.act-row+.act-row{border-top:1px solid #e9ecf3}
+.act-row:active{background:#eceff6}
+.act-row.warn{color:#d23b3b}
+.act-ic{display:flex;width:22px;height:22px;color:#4f63d8;flex:none}
+.act-row.warn .act-ic{color:#d23b3b}
+.act-ic svg{width:22px;height:22px}
+.act-n{flex:1}
+.act-go{display:flex;color:#c0c6d4}
+.act-go svg{width:16px;height:16px}
+/* topo, avisos e Ajustes no mesmo visual leve */
+html:has(.admin) .admin-top{background:#fff;border-bottom:1px solid #e8ebf2}
+html:has(.admin) .admin-top .ttl h1{font-family:var(--body);font-weight:800;font-size:20px;color:#1f2a44;-webkit-text-stroke:0;text-shadow:none;letter-spacing:-.01em}
+html:has(.admin) .admin-top .ttl .hi{color:#7a849c;font-weight:500}
+html:has(.admin) .admin-top .btn.round{background:#f1f3f9;border:0;box-shadow:none;color:#3a4766}
+html:has(.admin) .fp-offer{background:#f7f9fd;border:0;border-radius:14px;box-shadow:none}
+html:has(.admin) .fp-offer span{font-weight:500;font-size:14px;color:#3a4766}
+html:has(.admin) .fp-offer .btn{border:0;box-shadow:none;font-family:var(--body);font-weight:700;font-size:14px;min-height:34px}
+html:has(.admin) .fp-offer .btn.ghost{background:#fff}
+html:has(.admin) .acc{background:#fff;border:0!important;border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 2px 10px rgba(16,24,40,.06)}
+html:has(.admin) .acc>summary{min-height:56px}
+html:has(.admin) .acc>summary .acc-ic{width:26px;height:26px}
+html:has(.admin) .acc-tx b{font-weight:700;font-size:16px;color:#1f2a44}
+html:has(.admin) .acc-tx small{font-weight:500;color:#7a849c}
+html:has(.admin) .acc>summary::after{border-width:0 2px 2px 0;border-color:#b6bdcc}
+html:has(.admin) .acc[open]>summary{border-bottom:1px solid #eef0f5}
+html:has(.admin) .admin-body .kid-id .kid-av{border:0}
