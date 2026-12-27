@@ -1701,3 +1701,11 @@ html:has(.admin) .acc-tx small{font-weight:500;color:#7a849c}
 html:has(.admin) .acc>summary::after{border-width:0 2px 2px 0;border-color:#b6bdcc}
 html:has(.admin) .acc[open]>summary{border-bottom:1px solid #eef0f5}
 html:has(.admin) .admin-body .kid-id .kid-av{border:0}
+/* abas do painel: ícones de linha, mesmo jeito em cima (computador) e embaixo (celular) */
+html:has(.admin) .tabs{gap:2px}
+html:has(.admin) .tab{color:#7a849c;font-family:var(--body);font-weight:600;background:none;border:0;box-shadow:none;border-radius:12px}
+html:has(.admin) .tab svg{width:22px;height:22px;flex:none}
+html:has(.admin) .tab.on{color:#4f63d8;background:#eef1fd;border:0;box-shadow:none}
+html:has(.admin) .tab .cnt{border:0;font-size:11px;min-width:18px;height:18px}
+/* nome do aparelho ao lado do nome do filho */
+.kid-where{margin-left:6px;font-size:13px;font-weight:500;color:#7a849c}
