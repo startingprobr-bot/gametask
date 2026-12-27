@@ -1371,8 +1371,8 @@ function drawPlayers(me, kids, calm) {
   app.innerHTML = `<div class="lobby${calm ? ' calm' : ''}"><div class="rays"></div>
     <div class="lobby-head"><div class="lh-l">${callBtnHtml()}</div><h1 class="d stroke">GameTask</h1><div class="lh-r">${sndBtnHtml()}</div></div>
     <div class="wrap">
-      ${kids.length ? `<div class="roster">${kids.map(k => `<button class="hero${k.dev?.on ? ' online' : ''}" data-id="${k.id}" style="--c:${esc(k.color)}" aria-label="Jogar como ${esc(k.name)}">
-        ${k.msgs ? `<span class="msg-badge" aria-label="Recado novo">${im('bell')}</span>` : ''}${im(k.avatar, 'art', 'fox')}${usingHtml(k)}<div class="plate"><div class="d stroke-sm">${esc(k.name)}</div><small>${k.adult ? '' : `${im('coin')}<b class="num">${num(k.coins)}</b>`}${k.pc?.secs >= 60 ? `<i class="dot"></i>${im('laptop')}<b class="num" title="No computador hoje">${hm(k.pc.secs)}</b>` : ''}</small><div class="mini"><i style="width:${k.total ? k.done / k.total * 100 : 0}%"></i></div></div></button>`).join('')}</div>`
+      ${kids.length ? `<div class="roster">${kids.map(k => `<button class="hero" data-id="${k.id}" style="--c:${esc(k.color)}" aria-label="Jogar como ${esc(k.name)}">
+        ${k.msgs ? `<span class="msg-badge" aria-label="Recado novo">${im('bell')}</span>` : ''}${im(k.avatar, 'art', 'fox')}${usingHtml(k)}<div class="plate"><div class="d stroke-sm">${k.dev?.on ? '<i class="dev-dot" title="GameTask ligado no celular"></i>' : ''}${esc(k.name)}</div><small>${k.adult ? '' : `${im('coin')}<b class="num">${num(k.coins)}</b>`}${k.pc?.secs >= 60 ? `<i class="dot"></i>${im('laptop')}<b class="num" title="No computador hoje">${hm(k.pc.secs)}</b>` : ''}</small><div class="mini"><i style="width:${k.total ? k.done / k.total * 100 : 0}%"></i></div></div></button>`).join('')}</div>`
       : `<div class="empty">${im('people')}<p class="d">Peça para um adulto cadastrar os jogadores.</p></div>`}
       <div class="parent-door"><button class="btn ghost sm" id="adm">${im('lock')} Painel dos pais</button></div>
       ${NATIVE && GtAlarm?.appInfo ? '<div class="upd-row"><button type="button" class="upd-link" id="upd">Atualizar app</button></div>' : ''}
@@ -1865,7 +1865,7 @@ async function adminPending(pane, refresh) {
 async function adminKids(pane, refresh) {
   const all = await api('GET', '/admin/kids'), kids = all.filter(k => !k.adult), adults = all.filter(k => k.adult);
   pane.innerHTML = `<section class="box"><div class="box-h"><h2 class="d">Filhos</h2><div class="btns">${NATIVE || WEB_TOK ? `<button class="btn ghost round rb" id="callAny" aria-label="Ligar" title="Ligar">${SVG.phone}</button>` : ''}${kids.filter(k => k.active).length > 1 ? `<button class="btn ghost round rb" id="msgAll" aria-label="Recado para todos" title="Recado para todos">${SVG.mega}</button>` : ''}<button class="btn green round rb" id="new" aria-label="Adicionar filho" title="Adicionar filho">${SVG.plus}</button></div></div>
-    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av${k.active && k.dev?.on ? ' online' : ''}" style="background:${esc(k.color)}33" ${k.active && k.dev?.on ? 'title="GameTask ligado no celular"' : ''}>${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${esc(k.name)}</b>${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}${k.active && k.dev && !k.dev.on ? `<small class="kid-dev">sem sinal desde ${new Date(k.dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
+    ${kids.length ? `<div class="kid-rows">${kids.map(k => `<div class="kid-row ${k.active ? '' : 'off'}"><div class="kid-id"><span class="kid-av" style="background:${esc(k.color)}33">${im(k.avatar, '', 'fox')}</span><span class="kid-nm"><b>${k.active && k.dev?.on ? '<i class="dev-dot" title="GameTask ligado no celular"></i>' : ''}${esc(k.name)}</b>${k.active ? `<small class="kid-sum">${im('coin')}${num(k.balance)} · ${k.today_total ? `${k.today_done}/${k.today_total} hoje` : 'sem missões hoje'}</small>` : ''}${k.active && k.dev && !k.dev.on ? `<small class="kid-dev">sem sinal desde ${new Date(k.dev.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</span>${k.active ? (k.locked ? '<small class="lk">bloqueado</small>' : '') : '<small>inativo</small>'}</div>
       <div class="kid-act">${k.active ? `<button class="btn ghost round rb" data-apps="${k.id}" aria-label="O que ${esc(k.name)} fez no celular" title="Histórico do celular">${SVG.hist}</button>` : ''}${k.active ? `<button class="btn ghost round rb" data-msg="${k.id}" aria-label="Recado para ${esc(k.name)}" title="Recado">${SVG.mega}</button>` : ''}${k.active ? `<button class="btn ${k.locked ? 'red' : 'ghost'} round rb" data-lock="${k.id}" aria-label="${k.locked ? 'Liberar o tempo de tela de ' + esc(k.name) : 'Bloquear o tempo de tela de ' + esc(k.name)}" title="${k.locked ? 'Bloqueado. Toque para liberar' : 'Bloquear o tempo de tela agora'}">${im('lock')}</button>` : ''}<button class="btn ghost round rb" data-e="${k.id}" aria-label="Editar ${esc(k.name)}" title="Editar">${im('pencil')}</button></div></div>`).join('')}</div>` : zero('people', 'Adicione o primeiro jogador.')}</section>
     ${adults.length ? `<section class="box"><div class="box-h"><h2 class="d">Adultos no jogo</h2></div>
       <p class="lead">Fazem a rotina junto, sem moedas.</p>
@@ -3495,6 +3495,18 @@ async function viewReset(token) {
   };
 }
 
+// Explicação num modal: folha que sobe de baixo no celular, caixa no meio na tela grande; fecha no X, no fundo ou no Esc
+function infoModal(title, html) {
+  const bg = document.createElement('div'); bg.className = 'info-m-bg';
+  bg.innerHTML = `<div class="info-m" role="dialog" aria-modal="true" aria-labelledby="imt"><i class="info-grab" aria-hidden="true"></i>
+    <div class="info-mh"><span class="info-mi">${SVG.info}</span><h2 id="imt">${esc(title)}</h2></div><div class="info-mb">${html}</div>
+    <button type="button" class="btn green info-ok">Entendi</button></div>`;
+  const close = () => { bg.classList.add('out'); setTimeout(() => bg.remove(), 200); document.removeEventListener('keydown', key); };
+  const key = (e) => { if (e.key === 'Escape') close(); };
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('.info-ok')) close(); });
+  document.addEventListener('keydown', key);
+  document.body.append(bg); $('.info-ok', bg).focus();
+}
 // Painel dos pais: as explicações (p.hint) ficam escondidas atrás de um botão "i" no título da caixa ou no item de cima
 function infoize(root) {
   for (const h of root.querySelectorAll('p.hint:not([data-i])')) {
@@ -3504,7 +3516,7 @@ function infoize(root) {
     if (!at || at.matches('input, select, textarea, .list, .photos-today, .pc-line, img')) continue;
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'info-b'; b.setAttribute('aria-label', 'Explicação'); b.setAttribute('aria-expanded', 'false'); b.innerHTML = SVG.info;
-    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); h.hidden = !h.hidden; b.setAttribute('aria-expanded', String(!h.hidden)); };
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); infoModal(head?.firstChild?.textContent?.trim() || 'Como funciona', h.innerHTML); };
     h.hidden = true; at.append(b);
   }
 }
